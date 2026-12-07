@@ -26,13 +26,13 @@
   "content_scripts": [
     {
       "js": [
-        "assets/main.tsx-loader-34F72tOw.js"
+        "assets/main.tsx-loader-DPMqkJcw.js"
       ],
       "matches": [
         "https://*/*"
       ],
       "css": [
-        "assets/main-CD7mGNy3.css"
+        "assets/main-Do1OhXlX.css"
       ]
     }
   ],
@@ -47,7 +47,7 @@
       "resources": [
         "assets/client-DiPfcqC1.js",
         "assets/card-MW92piJv.js",
-        "assets/main.tsx-ByvMjdSv.js"
+        "assets/main.tsx-sznXJQAR.js"
       ],
       "use_dynamic_url": false
     }
