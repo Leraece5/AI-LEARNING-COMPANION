@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "ai-learning-companion",
+  "description": "A modern Chrome extension template with React, TypeScript, Vite, TailwindCSS v4, and shadcn/ui - Scaffold a new project instantly",
+  "version": "1.0.1",
+  "icons": {
+    "48": "public/logo.png"
+  },
+  "action": {
+    "default_icon": {
+      "48": "public/logo.png"
+    },
+    "default_popup": "src/popup/index.html"
+  },
+  "permissions": [
+    "sidePanel",
+    "tabCapture",
+    "offscreen",
+    "activeTab",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "service-worker-loader.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "assets/main.tsx-loader-34F72tOw.js"
+      ],
+      "matches": [
+        "https://*/*"
+      ],
+      "css": [
+        "assets/main-CD7mGNy3.css"
+      ]
+    }
+  ],
+  "side_panel": {
+    "default_path": "src/sidepanel/index.html"
+  },
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "resources": [
+        "assets/client-DiPfcqC1.js",
+        "assets/card-MW92piJv.js",
+        "assets/main.tsx-ByvMjdSv.js"
+      ],
+      "use_dynamic_url": false
+    }
+  ]
+}

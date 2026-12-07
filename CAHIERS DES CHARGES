@@ -1,0 +1,788 @@
+# CAHIER DES CHARGES — AI LEARNING COMPANION
+
+**Version :** 1.0  
+**Type :** Cahier des charges fonctionnel et technique  
+**Nom du produit :** AI Learning Companion  
+**Plateforme initiale :** Google Chrome  
+**Évolution prévue :** SaaS multiplateforme et application compagnon Windows  
+**Approche :** Local-first, architecture évolutive  
+**Public cible :** Personnes qui suivent des formations en ligne et souhaitent mieux comprendre, traduire et mémoriser les cours.
+
+---
+
+# 1. PRÉSENTATION DU PROJET
+
+## 1.1. Contexte
+
+De nombreuses personnes suivent des formations en ligne sur des plateformes comme Udemy, Coursera, YouTube et d'autres sites éducatifs.
+
+Cependant, plusieurs difficultés compliquent leur apprentissage :
+
+- Les formations sont souvent dispensées en anglais.
+- Certains apprenants ne maîtrisent pas suffisamment la langue du formateur.
+- Revoir plusieurs fois une vidéo prend beaucoup de temps.
+- Prendre des notes manuellement empêche parfois de suivre correctement le cours.
+- Les informations importantes sont difficiles à retrouver.
+- Les apprenants ne disposent pas toujours d'un support écrit organisé pour réviser.
+- Il est difficile de transformer une longue vidéo en véritable support pédagogique.
+
+## 1.2. Solution proposée
+
+AI Learning Companion est un assistant intelligent d'apprentissage qui permet de capturer le son d'une formation en ligne, de le convertir automatiquement en texte, de traduire le contenu et de transformer les explications du formateur en supports de révision.
+
+L'utilisateur active l'extension avant de commencer sa formation.
+
+Pendant que le formateur parle, l'application :
+1. Capture le son de l'onglet sélectionné.
+2. Transmet les segments audio au moteur de transcription.
+3. Convertit la parole en texte.
+4. Traduit le contenu dans la langue choisie.
+5. Affiche progressivement les résultats.
+6. Enregistre le contenu de la session.
+
+Après la formation, l'utilisateur peut consulter son cours, demander des explications à l'IA, générer des résumés et créer des exercices de révision.
+
+## 1.3. Vision à long terme
+
+Faire d'AI Learning Companion un assistant personnel capable de transformer presque n'importe quelle formation audio compatible en expérience d'apprentissage structurée et compréhensible.
+
+Le produit devra progressivement évoluer vers une plateforme commercialisable accessible à d'autres utilisateurs.
+
+---
+
+# 2. OBJECTIFS DU PROJET
+
+## 2.1. Objectif principal
+
+Permettre à un apprenant de suivre une formation sans être obligé de prendre constamment des notes ou de revoir plusieurs fois les mêmes passages.
+
+## 2.2. Objectifs secondaires
+
+- Supprimer les barrières linguistiques.
+- Faciliter la compréhension des explications techniques.
+- Conserver une trace écrite des formations.
+- Améliorer la mémorisation.
+- Réduire le temps consacré aux révisions.
+- Transformer les formations en ressources pédagogiques réutilisables.
+
+## 2.3. Principes fondamentaux
+
+Le développement doit respecter les principes suivants :
+
+- Simplicité d'utilisation.
+- Rapidité d'exécution.
+- Fiabilité de la transcription.
+- Qualité de la traduction.
+- Protection des données.
+- Maîtrise des coûts.
+- Architecture évolutive.
+- Compatibilité avec des ordinateurs modestes.
+
+---
+
+# 3. UTILISATEURS CIBLES
+
+## 3.1. Utilisateur principal
+
+Une personne qui suit des formations en ligne et souhaite obtenir automatiquement une transcription et une traduction de ses cours.
+
+## 3.2. Utilisateurs secondaires
+
+- Étudiants.
+- Développeurs débutants.
+- Entrepreneurs.
+- Personnes qui apprennent une langue étrangère.
+- Professionnels qui suivent des formations techniques.
+- Personnes qui souhaitent constituer une bibliothèque de connaissances.
+
+## 3.3. Niveau technique
+
+L'application doit être utilisable par une personne sans connaissances informatiques particulières.
+
+L'interface doit être intuitive et ne pas nécessiter de configuration technique complexe.
+
+---
+
+# 4. FONCTIONNALITÉS PRINCIPALES
+
+## 4.1. Extension Chrome
+
+L'application doit être développée initialement sous forme d'extension Chrome Manifest V3.
+
+Fonctionnalités :
+
+- Installation dans Chrome.
+- Icône accessible dans la barre d'extensions.
+- Ouverture d'une interface popup.
+- Accès à une interface de session plus complète.
+- Sélection de l'onglet à capturer.
+- Gestion des autorisations nécessaires.
+- Démarrage et arrêt de la capture.
+- Affichage de l'état de la session.
+
+L'extension doit fonctionner sur les pages web compatibles sans dépendre de l'intégration spécifique à une plateforme de formation.
+
+## 4.2. Capture audio
+
+La capture audio constitue une fonctionnalité fondamentale.
+
+L'utilisateur doit pouvoir :
+
+- Sélectionner un onglet Chrome.
+- Autoriser explicitement la capture audio.
+- Démarrer l'enregistrement.
+- Mettre la capture en pause.
+- Reprendre la capture.
+- Arrêter la session.
+- Visualiser la durée écoulée.
+- Voir si la capture fonctionne correctement.
+
+Technologie envisagée : Chrome tabCapture API et MediaRecorder API.
+
+Contraintes :
+
+- Capturer uniquement le son autorisé de l'onglet sélectionné.
+- Ne pas enregistrer automatiquement sans action de l'utilisateur.
+- Préserver la lecture audio de la formation.
+- Gérer les erreurs de permissions.
+- Gérer les interruptions de capture.
+- Ne pas capturer les sons des autres onglets sans autorisation.
+- Ne pas contourner les protections des plateformes.
+
+## 4.3. Transcription automatique
+
+Le système doit transformer les segments audio en texte.
+
+Fonctionnalités :
+
+- Reconnaissance automatique de la langue.
+- Prise en charge initiale de l'anglais et du français.
+- Architecture permettant d'ajouter d'autres langues.
+- Transcription progressive.
+- Ponctuation automatique.
+- Gestion des paragraphes.
+- Identification des horodatages.
+- Conservation du texte original.
+- Gestion des erreurs de reconnaissance.
+
+Le système doit utiliser un moteur de transcription compatible avec une architecture de type Whisper.
+
+Le fournisseur doit être interchangeable.
+
+Important : le traitement doit fonctionner par segments audio suffisamment courts pour éviter d'attendre la fin d'une longue formation.
+
+Les segments doivent être assemblés dans le bon ordre et ne pas produire de doublons.
+
+## 4.4. Traduction automatique
+
+La traduction doit pouvoir s'effectuer automatiquement pendant la session.
+
+Exigences :
+
+- Détection de la langue source.
+- Sélection de la langue cible.
+- Traduction anglais vers français.
+- Possibilité de changer la langue cible.
+- Conservation de la transcription originale.
+- Affichage des deux versions.
+- Correspondance entre le texte original et le texte traduit.
+
+La traduction doit respecter le contexte technique.
+
+Les termes informatiques, les noms de logiciels, les commandes et les mots de programmation ne doivent pas être traduits de manière incorrecte.
+
+## 4.5. Interface de transcription
+
+L'interface doit afficher :
+
+- Le texte original.
+- Le texte traduit.
+- Les horodatages.
+- L'état de la transcription.
+- L'état de la traduction.
+- Les éventuelles erreurs.
+
+L'utilisateur doit pouvoir :
+
+- Faire défiler le texte.
+- Copier un passage.
+- Modifier manuellement une transcription.
+- Rechercher un mot ou une expression.
+- Consulter un passage à partir de son horodatage.
+- Revenir à un passage précédent.
+
+## 4.6. Gestion des sessions
+
+Chaque formation capturée doit devenir une session enregistrée.
+
+Informations à conserver :
+
+- Titre du cours.
+- Nom de la plateforme.
+- URL de la formation lorsque disponible.
+- Date de création.
+- Durée de la session.
+- Langue originale.
+- Langue de traduction.
+- Transcription.
+- Traduction.
+- Statut de traitement.
+
+L'utilisateur doit pouvoir :
+
+- Créer une session.
+- Renommer une session.
+- Consulter une session.
+- Supprimer une session.
+- Reprendre la consultation d'un ancien cours.
+
+## 4.7. Bibliothèque personnelle
+
+Créer une bibliothèque organisée permettant de retrouver les formations précédentes.
+
+Fonctionnalités :
+
+- Liste des formations.
+- Recherche par titre.
+- Tri par date.
+- Organisation par catégories.
+- Accès aux transcriptions.
+- Accès aux traductions.
+- Accès aux résumés.
+- Suppression des formations.
+
+La bibliothèque doit être simple, rapide et facile à utiliser.
+
+## 4.8. Exportation
+
+L'utilisateur doit pouvoir exporter ses contenus.
+
+Formats prioritaires :
+
+- TXT.
+- PDF.
+
+Le document exporté doit pouvoir contenir :
+
+- Le titre du cours.
+- La date de formation.
+- Le texte original.
+- La traduction.
+- Les horodatages.
+- Les paragraphes bien organisés.
+
+Les exports doivent être lisibles et adaptés à la révision.
+
+---
+
+# 5. FONCTIONNALITÉS INTELLIGENTES — IA
+
+Ces fonctionnalités seront intégrées progressivement après validation de la capture, de la transcription et de la traduction.
+
+## 5.1. Résumé automatique
+
+L'IA doit pouvoir produire :
+
+- Un résumé général.
+- Les idées essentielles.
+- Les concepts importants.
+- Les définitions.
+- Les points à retenir.
+- Les exemples donnés par le formateur.
+
+L'utilisateur doit pouvoir choisir entre un résumé court, moyen et détaillé.
+
+## 5.2. Assistant pédagogique
+
+Créer un assistant IA qui connaît le contenu de la formation sélectionnée.
+
+L'utilisateur peut poser des questions telles que :
+
+- Explique-moi cette partie plus simplement.
+- Que signifie ce terme ?
+- Donne-moi un exemple pratique.
+- Quelle est la différence entre ces deux concepts ?
+- Explique-moi comme à un débutant.
+- Fais-moi un résumé de cette partie.
+- Quels sont les points les plus importants ?
+
+L'assistant doit utiliser prioritairement le contenu de la formation comme contexte.
+
+Il doit éviter d'inventer des informations et signaler lorsqu'une réponse ne figure pas dans le cours.
+
+## 5.3. Génération de quiz
+
+À partir du contenu d'une formation, l'IA doit générer :
+
+- Questions à choix multiples.
+- Questions ouvertes.
+- Questions de compréhension.
+- Exercices pratiques.
+
+Fonctionnalités :
+
+- Correction automatique.
+- Explication des bonnes réponses.
+- Affichage du score.
+- Possibilité de recommencer.
+
+## 5.4. Fiches de révision
+
+L'application doit pouvoir générer des fiches contenant :
+
+- Notion.
+- Définition.
+- Explication simplifiée.
+- Exemple.
+- Point essentiel à mémoriser.
+
+## 5.5. Flashcards
+
+Créer des cartes de mémorisation avec :
+
+- Une question au recto.
+- Une réponse au verso.
+- Possibilité de marquer une carte comme maîtrisée ou à revoir.
+
+---
+
+# 6. INTERFACE UTILISATEUR ET DESIGN
+
+L'application doit posséder une interface moderne, professionnelle, minimaliste et facile à comprendre.
+
+## 6.1. Direction artistique
+
+Style souhaité :
+
+- Design moderne de type SaaS.
+- Interface claire.
+- Typographie lisible.
+- Espaces bien organisés.
+- Icônes simples.
+- Animations discrètes.
+- Hiérarchie visuelle cohérente.
+
+Prévoir un thème clair et un thème sombre.
+
+## 6.2. Écrans obligatoires
+
+### Écran 1 : Popup de l'extension
+
+Afficher :
+
+- Logo et nom du produit.
+- État de la capture.
+- Onglet sélectionné.
+- Bouton démarrer.
+- Bouton arrêter.
+- Accès à l'application complète.
+
+### Écran 2 : Tableau de bord
+
+Afficher :
+
+- Nombre de formations.
+- Dernières sessions.
+- Durée totale enregistrée.
+- Accès à la bibliothèque.
+- Accès aux paramètres.
+
+### Écran 3 : Session en direct
+
+Afficher :
+
+- Titre de la formation.
+- Durée.
+- Commandes de capture.
+- Texte original.
+- Texte traduit.
+- État du traitement.
+
+### Écran 4 : Détail d'une formation
+
+Afficher :
+
+- Informations de la formation.
+- Transcription.
+- Traduction.
+- Résumé.
+- Assistant IA.
+- Fiches de révision.
+
+### Écran 5 : Bibliothèque
+
+Afficher toutes les formations sauvegardées avec recherche et filtres.
+
+### Écran 6 : Paramètres
+
+Permettre de configurer :
+
+- Langue source.
+- Langue cible.
+- Traduction automatique.
+- Fournisseur IA.
+- Préférences de stockage.
+- Confidentialité.
+- Paramètres d'exportation.
+
+---
+
+# 7. ARCHITECTURE TECHNIQUE
+
+## 7.1. Frontend
+
+Technologies :
+
+- React.
+- TypeScript.
+- Vite.
+- CSS ou Tailwind CSS.
+- Chrome Extension Manifest V3.
+
+Responsabilités :
+
+- Interface utilisateur.
+- Gestion des sessions.
+- Affichage des transcriptions.
+- Communication avec le backend.
+- Gestion des paramètres.
+
+## 7.2. Extension Chrome
+
+Technologies :
+
+- Manifest V3.
+- Service Worker.
+- Chrome tabCapture API.
+- MediaRecorder API.
+- Chrome Storage API lorsque nécessaire.
+
+Responsabilités :
+
+- Gestion des autorisations.
+- Sélection des onglets.
+- Capture audio.
+- Découpage en segments.
+- Transmission sécurisée des segments.
+- Communication entre les différentes parties de l'extension.
+
+## 7.3. Backend
+
+Technologies :
+
+- Node.js.
+- TypeScript.
+- Express ou framework équivalent.
+- API REST.
+- WebSocket si nécessaire.
+
+Responsabilités :
+
+- Réception des segments audio.
+- Gestion de la transcription.
+- Gestion de la traduction.
+- Communication avec les fournisseurs IA.
+- Gestion des sessions.
+- Sauvegarde des données.
+- Gestion des erreurs.
+
+## 7.4. Base de données
+
+Technologie initiale : SQLite.
+
+La base de données doit permettre de stocker :
+
+- Sessions.
+- Formations.
+- Segments de transcription.
+- Traductions.
+- Résumés.
+- Quiz.
+- Paramètres utilisateur.
+
+Prévoir une architecture permettant de migrer vers PostgreSQL lorsque le produit deviendra un SaaS.
+
+## 7.5. Stockage temporaire
+
+IndexedDB peut être utilisé pour conserver temporairement les segments audio et les données locales.
+
+Les segments déjà traités ne doivent pas rester inutilement stockés sous forme audio.
+
+Le système doit pouvoir récupérer les segments non transmis après une interruption lorsque cela est techniquement possible.
+
+## 7.6. Architecture des fournisseurs IA
+
+Créer une couche d'abstraction pour ne pas dépendre d'un seul fournisseur.
+
+Prévoir des interfaces distinctes pour :
+
+- Transcription.
+- Traduction.
+- Résumé.
+- Assistant conversationnel.
+- Génération de quiz.
+
+Les clés API doivent être conservées côté backend et ne jamais être intégrées directement dans le code de l'extension.
+
+---
+
+# 8. GESTION DES COÛTS
+
+Le projet doit être conçu pour limiter les dépenses.
+
+Principes :
+
+- Utiliser des services disposant de quotas gratuits lorsque disponibles.
+- Éviter les appels IA inutiles.
+- Ne pas retranscrire plusieurs fois le même segment.
+- Traiter les segments audio progressivement.
+- Permettre de désactiver la traduction automatique.
+- Permettre de lancer les résumés uniquement à la demande.
+- Afficher les erreurs de quota et les limites de service.
+
+Aucune API payante ne doit être activée sans configuration et validation explicites de l'utilisateur.
+
+Le projet doit fonctionner avec des fournisseurs interchangeables.
+
+---
+
+# 9. SÉCURITÉ ET CONFIDENTIALITÉ
+
+La confidentialité est une exigence fondamentale.
+
+Obligations :
+
+- Demander les autorisations nécessaires.
+- Indiquer clairement lorsqu'une capture est active.
+- Permettre l'arrêt immédiat de la capture.
+- Ne jamais enregistrer sans action explicite.
+- Protéger les communications réseau.
+- Ne jamais exposer les clés API.
+- Ne pas transmettre de données personnelles inutiles.
+- Permettre la suppression des sessions.
+- Prévoir une politique de conservation des données.
+
+L'application ne doit pas capturer le son ou les contenus d'autres onglets sans autorisation.
+
+Les données des utilisateurs ne doivent pas être utilisées pour entraîner des modèles sans consentement explicite.
+
+---
+
+# 10. COMPATIBILITÉ ET PERFORMANCES
+
+Ordinateur de référence pour le développement et les tests :
+
+- Windows 64 bits.
+- 8 Go de RAM.
+- Processeur Intel Core i3.
+- Sans carte graphique dédiée.
+
+Exigences :
+
+- Interface légère.
+- Consommation mémoire raisonnable.
+- Traitement audio par segments.
+- Pas de modèle IA lourd exécuté localement.
+- Chargement progressif des contenus.
+- Gestion des longues formations.
+- Pas de blocage de l'interface pendant le traitement.
+
+Navigateurs prioritaires :
+
+- Google Chrome.
+- Navigateurs Chromium compatibles, après vérification.
+
+---
+
+# 11. ÉVOLUTION DU PRODUIT
+
+## Version 1 — Extension personnelle
+
+Priorités :
+
+1. Extension Chrome.
+2. Capture audio.
+3. Transcription.
+4. Traduction.
+5. Sauvegarde locale.
+6. Export TXT et PDF.
+
+Objectif : disposer d'un outil réellement utilisable pour suivre ses propres formations.
+
+## Version 2 — Assistant pédagogique
+
+Ajouter :
+
+- Résumés.
+- Questions à l'IA.
+- Quiz.
+- Flashcards.
+- Fiches de révision.
+- Recherche dans les cours.
+
+## Version 3 — Compagnon Windows
+
+Développer une application complémentaire capable de capturer le son système Windows avec autorisation.
+
+Elle devra communiquer avec l'extension et le backend.
+
+Objectif : permettre de suivre des formations depuis des applications externes au navigateur.
+
+## Version 4 — SaaS commercial
+
+Ajouter :
+
+- Création de comptes.
+- Authentification.
+- Synchronisation cloud.
+- Gestion multi-utilisateurs.
+- Tableau de bord personnel.
+- Gestion des quotas.
+- Abonnements.
+- Paiements.
+- Gestion administrative.
+- Protection contre les abus.
+
+---
+
+# 12. CRITÈRES DE VALIDATION
+
+Le projet ne sera pas considéré comme fonctionnel simplement parce que l'interface s'affiche.
+
+Les tests suivants sont obligatoires.
+
+### Test 1 : Installation
+
+- L'extension s'installe correctement dans Chrome.
+- L'interface s'ouvre sans erreur.
+
+### Test 2 : Capture
+
+- L'utilisateur sélectionne un onglet.
+- La capture audio démarre.
+- Le son de la formation continue d'être audible.
+- L'arrêt fonctionne correctement.
+
+### Test 3 : Transcription
+
+- Une voix anglaise est correctement transcrite.
+- Le texte apparaît progressivement.
+- Les segments ne sont ni perdus ni dupliqués.
+
+### Test 4 : Traduction
+
+- La transcription anglaise est traduite en français.
+- Les deux versions restent accessibles.
+- Les termes techniques sont correctement conservés.
+
+### Test 5 : Sauvegarde
+
+- Une session peut être enregistrée.
+- Elle reste disponible après fermeture et réouverture de Chrome.
+
+### Test 6 : Exportation
+
+- Le TXT est généré correctement.
+- Le PDF est lisible et bien structuré.
+
+### Test 7 : Gestion des erreurs
+
+- Une perte de connexion ne provoque pas de corruption silencieuse.
+- Les erreurs API sont clairement affichées.
+- Les segments non traités sont identifiables.
+
+### Test 8 : Performance
+
+- L'interface reste réactive.
+- Les longues sessions ne provoquent pas de blocage.
+- La mémoire utilisée reste raisonnable.
+
+Tous les tests doivent être documentés.
+
+---
+
+# 13. MÉTHODE DE DÉVELOPPEMENT
+
+Le développement doit être progressif.
+
+Règles obligatoires pour l'agent de programmation :
+
+1. Lire le présent cahier des charges avant toute modification.
+2. Examiner l'environnement et les fichiers existants avant de coder.
+3. Ne pas construire toutes les fonctionnalités simultanément.
+4. Développer une phase à la fois.
+5. Tester chaque fonctionnalité avant de poursuivre.
+6. Ne pas simuler une fonctionnalité en prétendant qu'elle est opérationnelle.
+7. Ne pas utiliser de fausses données comme preuve de fonctionnement réel.
+8. Ne pas ajouter de dépendances inutiles.
+9. Documenter les décisions techniques.
+10. Maintenir un code propre, modulaire et maintenable.
+11. Ne pas remplacer une fonctionnalité fonctionnelle sans justification.
+12. Signaler les limites techniques avant de proposer une solution de contournement.
+
+Chaque phase doit se terminer par :
+- Un résumé des modifications.
+- Les fichiers créés ou modifiés.
+- Les tests effectués.
+- Les résultats obtenus.
+- Les problèmes encore présents.
+- Les prochaines étapes.
+
+---
+
+# 14. PRIORITÉS ABSOLUES
+
+L'ordre de priorité doit être respecté.
+
+**P0 — Indispensable**
+- Extension Chrome.
+- Capture audio réelle.
+- Transcription réelle.
+- Traduction réelle.
+- Sauvegarde locale.
+
+**P1 — Important**
+- Bibliothèque.
+- Export TXT/PDF.
+- Recherche.
+- Gestion des sessions.
+
+**P2 — Intelligence artificielle**
+- Résumés.
+- Assistant pédagogique.
+- Quiz.
+- Flashcards.
+
+**P3 — Commercialisation**
+- Compte utilisateur.
+- Synchronisation.
+- Application Windows.
+- Abonnements.
+- Administration.
+
+Ne pas commencer P1, P2 ou P3 tant que les fonctionnalités P0 ne sont pas validées.
+
+---
+
+# 15. DÉFINITION DU SUCCÈS
+
+La première version sera considérée comme réussie lorsque l'utilisateur pourra :
+
+1. Installer AI Learning Companion dans Chrome.
+2. Ouvrir une formation en anglais.
+3. Activer la capture audio.
+4. Suivre la formation normalement.
+5. Obtenir une transcription en anglais.
+6. Obtenir sa traduction en français.
+7. Enregistrer le cours.
+8. Fermer Chrome.
+9. Retrouver son cours ultérieurement.
+10. Exporter son contenu pour réviser.
+
+**OBJECTIF FINAL DE LA VERSION 1 :**
+
+Transformer une formation vidéo en un document bilingue exploitable pour apprendre, comprendre et réviser, sans avoir à revoir constamment la vidéo.
+
+---
+
+FIN DU CAHIER DES CHARGES.
