@@ -84,7 +84,7 @@ async function paintBadge() {
   try {
     await chrome.action.setBadgeText({ text: badgeVisible ? '●' : '' });
     if (badgeVisible) {
-      await chrome.action.setBadgeBackgroundColor({ color: '#E5535B' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#20B875' });
     }
   } catch {
     // action indisponible : sans conséquence sur la capture

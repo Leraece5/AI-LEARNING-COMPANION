@@ -27,6 +27,7 @@
 9. [Design System](#9-design-system)
 10. [Limites connues](#10-limites-connues)
 11. [Journal des mises à jour](#11-journal-des-mises-à-jour)
+12. [Plan P0.5 — Transcription réelle](#12-plan-p05--transcription-réelle-validé)
 
 ---
 
@@ -37,16 +38,19 @@
 | P0.1 — Capture audio | `tabCapture` → document offscreen → `getUserMedia` → `AudioContext` ; start/stop fiable ; état persisté (`chrome.storage.session`) ; reprise sur erreur « active stream » ; réinitialisation sur fermeture d'onglet / fin de piste | **Terminée** (validée en Chrome) |
 | P0.2 — Segmentation `MediaRecorder` | Découpage ~15 s, `audio/webm;codecs=opus`, log par segment, flush final à l'arrêt | **Terminée** (validée en Chrome le 08/12/2026) |
 | P0.3 — Persistance IndexedDB | Écriture immédiate de chaque segment, index `bySession` / `bySessionIndex` | **Terminée** (validée en Chrome le 08/12/2026) |
-| P0.4 — Sessions locales | Entité session (id, onglet, début/fin, statut), reprise après fermeture de Chrome | À faire |
-| P0.5 — Transcription réelle | Backend Node/TS + fournisseur interchangeable | À faire |
+| P0.4 — Sessions locales / UX | Entité session (id, onglet, début/fin, statut, segments), reprise après fermeture de Chrome, badge, raccourci `Alt+Shift+S`, side panel réel | **Terminée** (validée en Chrome le 08/12/2026) |
+| P0.5.0 — Socle fournisseurs | Registre de capacités, adaptateurs, mocks (aucun appel réseau) | **Terminé** (scaffold, build OK) |
+| P0.5a — Transcription batch | Backend Node/TS + Groq (gratuit), concaténation WebM | À faire |
+| P0.5b — Transcription progressive | Segments autonomes ou streaming (§4.3) | À faire |
 | P0.6 — Traduction EN → FR | Backend, conservation des deux versions | À faire |
 | P1 — Bibliothèque / export / recherche | Sessions, export TXT/PDF, recherche | Non commencé |
 | P2 — IA pédagogique | Résumés, assistant, quiz, flashcards | Non commencé |
 | P3 — Commercialisation | Compte, synchronisation, app Windows, abonnements | Non commencé |
 
-**Phase actuelle :** P0.2 et P0.3 **validés en Chrome le 08/12/2026**. Prochaine phase :
-P0.4 (sessions locales, badge, raccourci, side panel réel). Ne pas démarrer P0.5+ avant
-validation de P0.4.
+**Phase actuelle :** P0.4 **validé en Chrome le 08/12/2026** et **P0.5.0 (socle
+fournisseurs, mocks) en place et compilé**. Prochaine étape : **P0.5a** (pipeline batch,
+Groq gratuit), puis **P0.5b** (progressivité §4.3). Décisions validées : Groq (gratuit),
+batch puis progressif, budget gratuit, clés cloud côté backend (modèle hybride).
 
 ### Critères de sortie P0.2/P0.3 — validés le 08/12/2026
 
@@ -106,6 +110,11 @@ Détails et contraintes :
   coupe le son de l'onglet pour l'utilisateur.
 - `latencyHint: 'playback'` évite les craquements d'une lecture continue sur du matériel
   modeste.
+- Le flux est demandé **sans traitement voix** (`googEchoCancellation`, `googAutoGainControl`,
+  `googNoiseSuppression`, `googHighpassFilter` à `false`, dans le bloc `mandatory`) : ces
+  filtres, pensés pour un micro, étouffaient le son d'onglet (perte de hautes fréquences).
+  Ne pas mélanger `mandatory` avec des contraintes standard (`echoCancellation`, etc.) :
+  Chrome rejette la contrainte (« Malformed constraint »). Validé en Chrome le 08/12/2026.
 - `MediaRecorder` est démarré avec un `timeslice` de 15 000 ms ; le dernier bloc est vidé
   par `stop()`. Le type MIME est détecté (`audio/webm;codecs=opus`, repli `audio/webm`).
 - Chaque segment porte : `sessionId`, `index`, `capturedAt`, `durationMs`, `mimeType`,
@@ -126,7 +135,7 @@ Pourquoi pas `chrome.storage.local` ? Il est inadapté aux gros objets binaires,
 conçu pour des `Blob` audio et n'offre pas d'index ni de transactions. Le son ne doit
 **jamais** être conservé uniquement en mémoire.
 
-Schéma actuel (base `ai-learning-companion`, version 1) :
+Schéma actuel (base `ai-learning-companion`, version 2) :
 
 ```text
 audio-segments
@@ -134,10 +143,16 @@ audio-segments
   index   : bySession      → sessionId
   index   : bySessionIndex → [sessionId, index] (unique)
   champs  : sessionId, index, capturedAt, durationMs, mimeType, size, blob
+
+sessions
+  keyPath : id
+  index   : byStatus    → status
+  index   : byStartedAt → startedAt
+  champs  : id, tabId, title, url, startedAt, endedAt, status, segmentCount
 ```
 
-Stores prévus (non implémentés, phases suivantes) : `sessions`, `transcripts`,
-`translations`, `settings`.
+Stores prévus (non implémentés, phases suivantes) : `transcripts`, `translations`,
+`settings`.
 
 Le cycle de vie complet des données est décrit au §5.
 
@@ -149,9 +164,10 @@ Le cycle de vie complet des données est décrit au §5.
 | `src/offscreen.ts` | Capture du flux, restitution audio, `MediaRecorder`, persistance immédiate des segments. |
 | `offscreen.html` | Page invisible du document offscreen (dev + build). |
 | `src/popup/` | Popup : Démarrer / Arrêter + statut. |
-| `src/sidepanel/` | Side panel : état de capture, futur espace de travail — **encore template**. |
+| `src/sidepanel/` | Side panel réel : statut, onglet source, chrono, bouton Arrêter ; futur espace de travail (transcription). |
 | `src/content/` | Content script — **désactivé** (le template injectait un bouton flottant ; à réactiver avec l'UI réelle). |
-| `src/lib/segment-store.ts` | Accès IndexedDB (segments). |
+| `src/lib/segment-store.ts` | Accès IndexedDB (segments + ouverture de la base v2). |
+| `src/lib/session-store.ts` | Accès IndexedDB (sessions) : create / finish / interrupted. |
 | `manifest.config.ts` | Manifest MV3 : permissions, service worker, side panel, content script, `commands` (raccourci), `options_page` dev uniquement. |
 | `vite.config.ts` | Vite + CRXJS : entrée `offscreen.html` réservée au build, CORS extension, zip. |
 
@@ -165,6 +181,51 @@ Le cycle de vie complet des données est décrit au §5.
 - IA : fournisseurs interchangeables via adaptateurs (transcription, traduction,
   assistant, quiz). **Aucune clé API dans l'extension.**
 - Cible matérielle : Windows 64 bits, 8 Go, i3, sans GPU. Aucun modèle IA lourd local.
+
+### 2.5 Portabilité et cœur métier partagé
+
+Objectif validé : réutiliser la majorité du code pour une **application desktop**, une
+**version web mobile** et d'autres cibles, sans réécrire la logique métier.
+
+| Couche | Contenu | Réutilisable |
+| --- | --- | --- |
+| `core/` | Types du domaine (session, segment, transcription, traduction), cas d'usage (cycle de vie, assemblage audio, orchestration), client API (`fetch`) | Oui, toutes cibles |
+| `platform/` | Adaptateurs : capture audio, stockage, messagerie, notifications | Non (une implémentation par cible) |
+| UI partagée | Composants React, design system | Oui (web, desktop, mobile web) |
+| Surfaces Chrome | `background.ts`, `offscreen.ts`, `popup/`, `sidepanel/`, `content/`, manifest | Non (spécifique Chrome) |
+
+Règles :
+
+- Le cœur métier n'appelle jamais directement `chrome.*`, `indexedDB` ou `fetch` : il passe
+  par une interface (port) et un adaptateur.
+- Les données ne sont pas mélangées : types, accès au stockage et présentation vivent dans
+  des modules distincts.
+- Aucun module réutilisable n'importe de code Chrome.
+
+État actuel (08/12/2026) : types et UI déjà largement portables ; IndexedDB est portable
+web/mobile web (à adapter pour desktop) ; la capture et l'orchestration restent couplées à
+Chrome. La séparation est introduite **progressivement à partir de P0.5**, sans réécriture
+destructive de P0.1–P0.4.
+
+### 2.6 Socle fournisseurs (P0.5.0)
+
+Registre de capacités et adaptateurs interchangeables, **sans appel réseau** pour l'instant
+(mocks uniquement).
+
+- `src/core/providers/capabilities.ts` : capacités → fournisseurs disponibles.
+- `src/core/providers/definitions.ts` : métadonnées (transport `backend`/`direct`, clé requise).
+- `src/core/providers/provider-config.ts` : fournisseur actif, URL locale, refus des clés
+  cloud (modèle hybride : clés côté backend).
+- `src/core/providers/provider-adapter.ts` : `getProvider(capability)` (async).
+- `src/core/providers/registry.ts` : fabriques typées + contrôle de cohérence.
+- `src/core/providers/mocks/*` : fournisseurs factices (délai 1 s, texte explicite).
+- `src/core/ports/provider-config-store.ts` : port de stockage (aucun `chrome.*`).
+- `src/platform/chrome/provider-config-store.ts` : `chrome.storage.local` (non-secret + URL).
+- `src/platform/memory/provider-config-store.ts` : mémoire (tests, desktop).
+
+Défauts : transcription `groq`, traduction `deepl`, assistant `openai`. Les fournisseurs
+cloud passent par le backend (clés serveur) ; seuls les fournisseurs locaux stockent une URL
+(`url_ollama`, `url_local_whisper`, `url_libretranslate`).
 
 ---
 
@@ -185,8 +246,9 @@ L'utilisateur doit **toujours** savoir qu'une capture est en cours.
 
 Décision retenue :
 
-- **Badge visuel sur l'icône de l'extension** : pastille rouge clignotante pendant la
-  capture (`chrome.action.setBadgeText` / `setBadgeBackgroundColor`, clignotement).
+- **Badge visuel sur l'icône de l'extension** : pastille verte clignotante pendant la
+  capture (`chrome.action.setBadgeText` / `setBadgeBackgroundColor`, clignotement,
+  couleur `#20B875`).
 - **État clair dans le side panel** : statut, onglet source, chronomètre, bouton Arrêter.
   Le side panel reste ouvert sur le côté.
 
@@ -200,7 +262,7 @@ Trois canaux, une seule routine d'arrêt :
 
 1. **Popup de l'extension** — bouton « Arrêter ».
 2. **Side panel** — bouton « Arrêter ».
-3. **Raccourci clavier global** — `Alt+Shift+S` (via `chrome.commands`), à implémenter.
+3. **Raccourci clavier global** — `Alt+Shift+S` (via `chrome.commands`), implémenté.
 
 Tous les canaux convergent vers `handleStopCapture` dans le service worker. Aucun second
 moteur de capture, aucun état divergent. L'arrêt vide le dernier segment et libère les
@@ -219,7 +281,7 @@ ressources.
 | **Erreur « active stream »** | Déjà gérée : arrêt du flux résiduel, court délai, nouvelle tentative. |
 | **Coupure réseau (futur backend)** | Aucune corruption locale ; segments non traités identifiables ; reprise possible. |
 | **Quota de stockage atteint** | Erreur explicite, pas de perte silencieuse ; proposer de libérer de l'espace. |
-| **Redémarrage de Chrome** | Les sessions et segments déjà écrits restent disponibles (à valider en P0.4). |
+| **Redémarrage de Chrome** | Les sessions et segments déjà écrits restent disponibles (validé en P0.4 ; sessions `interrupted`). |
 
 ---
 
@@ -330,12 +392,16 @@ validation des P0**.
   contigus et sans perte, mais un bloc isolé n'est pas toujours décodable seul. La
   transcription devra traiter la session complète (concaténation) ou une stratégie de
   segments autonomes sera choisie et documentée.
-- **Side panel** : encore à l'état de template. **Content script** : désactivé (aucune
-  injection tant que l'UI réelle n'est pas prête).
+- **Content script** : désactivé (aucune injection tant que l'UI réelle n'est pas prête).
 - **Backend absent** : aucun appel réseau réel pour l'instant ; transcription et
-  traduction non branchées.
+  traduction non branchées. Plan P0.5 préparé, en attente de validation (fournisseur,
+  coût, progressivité).
 - **Une seule capture active par onglet** (contrainte Chrome) ; `getMediaStreamId` doit
   suivre un geste utilisateur.
+- **Couplage Chrome actuel** : la capture (`background.ts`, `offscreen.ts`) et une partie
+  de l'orchestration sont spécifiques à Chrome. Ces modules devront être isolés derrière
+  des adaptateurs pour la réutilisation desktop / mobile web (§2.5) ; le cœur métier et
+  l'UI restent portables.
 - **Pas encore de sessions/bibliothèque/export** : les segments sont stockés bruts.
 - **Détection de silence absente** : `MediaRecorder` produit des blocs même pendant une
   pause vidéo (seul `size > 0` est filtré). La détection RMS (`AnalyserNode`) reste à
@@ -348,6 +414,33 @@ validation des P0**.
 
 ## 11. Journal des mises à jour
 
+- **08/12/2026 — P0.5.0 socle fournisseurs (mocks).** Registre de capacités, définitions,
+  interfaces typées, registre de fabriques, `getProvider(capability)`, configuration via
+  port `ProviderConfigStore`, adaptateurs Chrome (`chrome.storage.local`, non-secret + URL)
+  et mémoire. Mocks pour transcription/traduction/assistant (délai 1 s, texte explicite,
+  aucun appel réseau). Modèle hybride : clés cloud côté backend. `npm run build` OK ; non
+  testé à l'exécution.
+- **08/12/2026 — Décision d'architecture portable.** Objectif : réutiliser le cœur métier
+  et l'UI pour une application desktop et une version web mobile. Séparation cible :
+  `core/` (types, cas d'usage, client API) / adaptateurs de plateforme / surfaces Chrome.
+  Constat : types et UI déjà portables ; IndexedDB portable web ; capture et orchestration
+  encore couplées à Chrome, à isoler à partir de P0.5. Décision documentée dans
+  `../CAHIERS DES CHARGES` §7.7 et `../AGENTS.md` §15.10. Aucune réécriture de P0.1–P0.4.
+  Plan P0.5 préparé, en attente de validation du fournisseur et du coût.
+- **08/12/2026 — Qualité audio de la capture corrigée.** Le son d'onglet était légèrement
+  étouffé pendant la capture : `getUserMedia` appliquait par défaut les traitements voix
+  (annulation d'écho, réduction de bruit, gain automatique, filtre passe-haut). Désactivés
+  via les contraintes `goog*` dans le bloc `mandatory` (`src/offscreen.ts`). Son net confirmé
+  en Chrome. Log de diagnostic enrichi (`trackSettings`, `trackConstraints`, canaux et taux
+  d'échantillonnage).
+- **08/12/2026 — P0.4 sessions locales et UX validés en Chrome.** Entité `sessions`
+  (IndexedDB v2, store `sessions` + `audio-segments` préservé), création à la capture et
+  finalisation à l'arrêt (`status`, `endedAt`, `segmentCount`), sessions `interrupted` après
+  fermeture de Chrome. Badge clignotant (vert `#20B875`), méta d'état dans
+  `chrome.storage.session` (`captureStartedAt`, `currentSessionId`, `captureTabTitle`),
+  raccourci global `Alt+Shift+S`, side panel réel (statut, onglet, chrono, Arrêter). Testé :
+  reload, fermeture/réouverture Chrome, deux sessions, side panel, raccourci, badge.
+  Détection de silence et notification de fermeture d'onglet restent hors périmètre.
 - **08/12/2026 — P0.2/P0.3 validés en Chrome.** Segmentation `MediaRecorder` (~15 s,
   `audio/webm;codecs=opus`) et persistance IndexedDB (`audio-segments`) validées : segments
   contigus sans doublon, flush final à l'arrêt, données conservées après fermeture du popup,
@@ -368,6 +461,23 @@ validation des P0**.
   badge + side panel, arrêt multi-canal (`Alt+Shift+S`), cas limites, cycle de vie des
   données, endpoints backend, architecture RAG, état « Traitement en cours », design
   system et limites connues. **Documentation uniquement : aucun code modifié.**
+
+---
+
+## 12. Plan P0.5 — Transcription réelle (validé)
+
+Décisions validées (08/12/2026) :
+
+- **Fournisseur** : Groq Whisper (quota gratuit). Adaptateurs interchangeables.
+- **Progressivité** : **P0.5a** batch (concaténation des segments WebM, transcription après
+  arrêt), puis **P0.5b** progressif (segments autonomes ou streaming) pour satisfaire §4.3.
+- **Budget** : gratuit uniquement ; aucune API payante sans validation.
+- **Clés** : modèle hybride — cloud côté backend ; local (Ollama, whisper.cpp,
+  LibreTranslate) via URL locale, sans clé.
+- **Persistance backend** : à trancher au démarrage de P0.5a (SQLite prévue par le cahier).
+
+Critère de sortie P0.5 : Test 3 du cahier — voix anglaise transcrite, texte progressif,
+segments ni perdus ni dupliqués.
 
 ### Maintenance de ce document
 

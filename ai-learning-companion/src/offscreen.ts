@@ -48,11 +48,19 @@ async function startCapture(streamId: string) {
 
   try {
     // 1. Obtenir le flux audio de l'onglet
+    // Le son d'onglet doit rester brut : on désactive les traitements voix
+    // (annulation d'écho, réduction de bruit, gain auto, filtre passe-haut)
+    // qui étouffent le son. On reste dans le bloc `mandatory` : Chrome refuse
+    // de mélanger ancienne syntaxe (mandatory) et contraintes standard.
     mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: {
         mandatory: {
           chromeMediaSource: 'tab',
-          chromeMediaSourceId: streamId
+          chromeMediaSourceId: streamId,
+          googEchoCancellation: false,
+          googAutoGainControl: false,
+          googNoiseSuppression: false,
+          googHighpassFilter: false
         }
       },
       video: false
@@ -70,11 +78,15 @@ async function startCapture(streamId: string) {
 
     const track = mediaStream.getAudioTracks()[0];
     const settings = track?.getSettings();
+    // Diagnostic qualité audio : révèle le traitement appliqué par Chrome
+    // (echoCancellation / noiseSuppression / autoGainControl), les canaux et
+    // les taux d'échantillonnage du flux, du contexte et de la sortie.
     console.log('[offscreen] capture active :', {
       contextState: outputAudioContext.state,
-      trackSampleRate: settings?.sampleRate,
-      trackChannels: settings?.channelCount,
+      trackSettings: settings,
+      trackConstraints: track?.getConstraints(),
       contextSampleRate: outputAudioContext.sampleRate,
+      contextChannels: outputAudioContext.destination.channelCount,
       baseLatency: outputAudioContext.baseLatency,
       outputLatency: outputAudioContext.outputLatency
     });
