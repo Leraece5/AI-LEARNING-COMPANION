@@ -1,5 +1,12 @@
 // src/background/index.ts
 
+import { countSegments } from '@/lib/segment-store'
+import {
+  createSession,
+  finishSession,
+  markRecordingSessionsInterrupted,
+} from '@/lib/session-store'
+
 let isBusy = false;
 
 function delay(ms: number) {
@@ -55,10 +62,73 @@ async function stopOffscreenQuietly() {
 }
 
 async function setCaptureState(active: boolean, tabId: number | null) {
-  await chrome.storage.session.set({
+  const patch: Record<string, unknown> = {
     captureActive: active,
     capturingTabId: active ? tabId : null,
-  });
+  };
+  if (!active) {
+    patch.captureStartedAt = null;
+    patch.currentSessionId = null;
+    patch.captureTabTitle = null;
+    patch.captureTabUrl = null;
+  }
+  await chrome.storage.session.set(patch);
+}
+
+// Badge : pastille rouge clignotante. Les appels chrome.action répétés
+// maintiennent aussi le service worker éveillé pendant la capture.
+let badgeBlinkTimer: ReturnType<typeof setInterval> | null = null;
+let badgeVisible = false;
+
+async function paintBadge() {
+  try {
+    await chrome.action.setBadgeText({ text: badgeVisible ? '●' : '' });
+    if (badgeVisible) {
+      await chrome.action.setBadgeBackgroundColor({ color: '#E5535B' });
+    }
+  } catch {
+    // action indisponible : sans conséquence sur la capture
+  }
+}
+
+function startBadgeBlink() {
+  if (badgeBlinkTimer !== null) return;
+  badgeVisible = true;
+  void paintBadge();
+  badgeBlinkTimer = setInterval(() => {
+    badgeVisible = !badgeVisible;
+    void paintBadge();
+  }, 800);
+}
+
+function stopBadgeBlink() {
+  if (badgeBlinkTimer !== null) {
+    clearInterval(badgeBlinkTimer);
+    badgeBlinkTimer = null;
+  }
+  badgeVisible = false;
+  void paintBadge();
+}
+
+// Finalise la session courante (statut + durée + nombre de segments).
+async function finalizeCurrentSession() {
+  const { currentSessionId } = (await chrome.storage.session.get(
+    'currentSessionId'
+  )) as { currentSessionId?: string };
+  if (!currentSessionId) return;
+
+  let segmentCount: number | null = null;
+  try {
+    segmentCount = await countSegments(currentSessionId);
+  } catch (error) {
+    console.error('[background] comptage des segments impossible :', error);
+  }
+
+  try {
+    await finishSession(currentSessionId, Date.now(), segmentCount);
+  } catch (error) {
+    console.error('[background] finalisation de session impossible :', error);
+  }
 }
 
 function isActiveStreamError(error: unknown) {
@@ -101,9 +171,38 @@ async function handleStartCapture() {
     }
 
     await setCaptureState(true, tab.id);
+
+    const startedAt = Date.now();
+    const sessionId: string | undefined = result?.sessionId;
+    await chrome.storage.session.set({
+      captureStartedAt: startedAt,
+      currentSessionId: sessionId ?? null,
+      captureTabTitle: tab.title ?? '',
+      captureTabUrl: tab.url ?? '',
+    });
+    startBadgeBlink();
+
+    if (sessionId) {
+      try {
+        await createSession({
+          id: sessionId,
+          tabId: tab.id,
+          title: tab.title ?? 'Formation',
+          url: tab.url ?? '',
+          startedAt,
+          endedAt: null,
+          status: 'recording',
+          segmentCount: null,
+        });
+      } catch (error) {
+        console.error('[background] création de session impossible :', error);
+      }
+    }
+
     return { success: true };
   } catch (error) {
     await setCaptureState(false, null);
+    stopBadgeBlink();
     const message = error instanceof Error ? error.message : String(error);
     console.error('[background] startCapture :', error);
     return { success: false, error: message };
@@ -119,7 +218,9 @@ async function handleStopCapture() {
 
   try {
     await stopOffscreenQuietly();
+    await finalizeCurrentSession();
     await setCaptureState(false, null);
+    stopBadgeBlink();
     return { success: true };
   } finally {
     isBusy = false;
@@ -139,7 +240,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.action === 'captureEnded') {
-    setCaptureState(false, null);
+    finalizeCurrentSession().finally(async () => {
+      await setCaptureState(false, null);
+      stopBadgeBlink();
+    });
     return;
   }
 });
@@ -149,6 +253,39 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const { capturingTabId } = await chrome.storage.session.get('capturingTabId');
   if (tabId === capturingTabId) {
     await stopOffscreenQuietly();
+    await finalizeCurrentSession();
     await setCaptureState(false, null);
+    stopBadgeBlink();
   }
+});
+
+// Arrêt global via le raccourci clavier (une seule routine d'arrêt).
+chrome.commands.onCommand.addListener(command => {
+  if (command === 'stop-capture') {
+    void handleStopCapture();
+  }
+});
+
+// Au réveil du service worker : restaurer le badge si une capture tourne.
+async function initCaptureState() {
+  try {
+    const { captureActive } = await chrome.storage.session.get('captureActive');
+    if (captureActive) {
+      startBadgeBlink();
+    } else {
+      stopBadgeBlink();
+    }
+  } catch (error) {
+    console.error('[background] initialisation impossible :', error);
+  }
+}
+
+void initCaptureState();
+
+// Au démarrage du navigateur (pas à chaque réveil du worker) : toute session
+// restée « recording » a été coupée par une fermeture de Chrome.
+chrome.runtime.onStartup.addListener(() => {
+  void markRecordingSessionsInterrupted().catch(error => {
+    console.error('[background] réconciliation des sessions impossible :', error);
+  });
 });

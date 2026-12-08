@@ -8,13 +8,14 @@ export interface AudioSegment {
   blob: Blob
 }
 
-const DB_NAME = 'ai-learning-companion'
-const DB_VERSION = 1
-const SEGMENTS_STORE = 'audio-segments'
+export const DB_NAME = 'ai-learning-companion'
+export const DB_VERSION = 2
+export const SEGMENTS_STORE = 'audio-segments'
+export const SESSIONS_STORE = 'sessions'
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
-function openDatabase(): Promise<IDBDatabase> {
+export function openDatabase(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION)
@@ -30,6 +31,15 @@ function openDatabase(): Promise<IDBDatabase> {
           store.createIndex('bySessionIndex', ['sessionId', 'index'], {
             unique: true,
           })
+        }
+
+        // P0.4 — métadonnées de session. Store ajouté sans toucher aux segments.
+        if (!db.objectStoreNames.contains(SESSIONS_STORE)) {
+          const sessions = db.createObjectStore(SESSIONS_STORE, {
+            keyPath: 'id',
+          })
+          sessions.createIndex('byStatus', 'status', { unique: false })
+          sessions.createIndex('byStartedAt', 'startedAt', { unique: false })
         }
       }
 

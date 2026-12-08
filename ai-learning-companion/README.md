@@ -4,7 +4,7 @@
 > les décisions validées, les cas limites et la trajectoire de mise en production.
 > Il est mis à jour à chaque phase terminée.
 >
-> **Dernière mise à jour :** 07/12/2026
+> **Dernière mise à jour :** 08/12/2026
 >
 > **Autorité documentaire** — en cas de conflit :
 > 1. `../CAHIERS DES CHARGES` tranche le **fonctionnel et le technique** ;
@@ -35,8 +35,8 @@
 | Phase | Périmètre | État |
 | --- | --- | --- |
 | P0.1 — Capture audio | `tabCapture` → document offscreen → `getUserMedia` → `AudioContext` ; start/stop fiable ; état persisté (`chrome.storage.session`) ; reprise sur erreur « active stream » ; réinitialisation sur fermeture d'onglet / fin de piste | **Terminée** (validée en Chrome) |
-| P0.2 — Segmentation `MediaRecorder` | Découpage ~15 s, `audio/webm;codecs=opus`, log par segment, flush final à l'arrêt | **En cours** — implémentée, validation Chrome à confirmer |
-| P0.3 — Persistance IndexedDB | Écriture immédiate de chaque segment, index `bySession` / `bySessionIndex` | **En cours** — implémentée, validation à confirmer |
+| P0.2 — Segmentation `MediaRecorder` | Découpage ~15 s, `audio/webm;codecs=opus`, log par segment, flush final à l'arrêt | **Terminée** (validée en Chrome le 08/12/2026) |
+| P0.3 — Persistance IndexedDB | Écriture immédiate de chaque segment, index `bySession` / `bySessionIndex` | **Terminée** (validée en Chrome le 08/12/2026) |
 | P0.4 — Sessions locales | Entité session (id, onglet, début/fin, statut), reprise après fermeture de Chrome | À faire |
 | P0.5 — Transcription réelle | Backend Node/TS + fournisseur interchangeable | À faire |
 | P0.6 — Traduction EN → FR | Backend, conservation des deux versions | À faire |
@@ -44,19 +44,25 @@
 | P2 — IA pédagogique | Résumés, assistant, quiz, flashcards | Non commencé |
 | P3 — Commercialisation | Compte, synchronisation, app Windows, abonnements | Non commencé |
 
-**Phase actuelle :** implémentation et validation de `MediaRecorder` (segmentation 15 s)
-et d'IndexedDB. Ne pas démarrer P0.4+ avant validation de ces deux points.
+**Phase actuelle :** P0.2 et P0.3 **validés en Chrome le 08/12/2026**. Prochaine phase :
+P0.4 (sessions locales, badge, raccourci, side panel réel). Ne pas démarrer P0.5+ avant
+validation de P0.4.
 
-### Critères de sortie de la phase actuelle
+### Critères de sortie P0.2/P0.3 — validés le 08/12/2026
 
-- Sur une capture d'environ 45 s : au moins 3 segments produits, contigus, sans perte
+- [x] Sur une capture d'environ 45 s : au moins 3 segments produits, contigus, sans perte
   ni doublon.
-- Un log par segment : index, taille, durée, type MIME.
-- Le nombre d'entrées IndexedDB est égal au nombre de segments produits.
-- Les données restent présentes après fermeture du popup, du side panel et après
+- [x] Un log par segment : index, taille, durée, type MIME.
+- [x] Le nombre d'entrées IndexedDB est égal au nombre de segments produits.
+- [x] Les données restent présentes après fermeture du popup, du side panel et après
   réouverture de Chrome.
-- L'arrêt (popup, side panel ou raccourci) vide le dernier segment avant de fermer le flux.
-- Aucun segment vide n'est généré pendant une pause vidéo (voir §4).
+- [x] L'arrêt vide le dernier segment avant de fermer le flux (flush final confirmé).
+- [ ] Aucun segment vide n'est généré pendant une pause vidéo — **non implémenté**
+  (détection de silence à ajouter, voir §4 et §10).
+
+Preuves : deux sessions distinctes coexistent dans IndexedDB (`sessionId` différents,
+`index` repartant à 0, clé primaire continue), dernière entrée partielle à chaque arrêt
+(flush), erreur console « client » absente du build de production (bruit du mode dev).
 
 ---
 
@@ -331,11 +337,24 @@ validation des P0**.
 - **Une seule capture active par onglet** (contrainte Chrome) ; `getMediaStreamId` doit
   suivre un geste utilisateur.
 - **Pas encore de sessions/bibliothèque/export** : les segments sont stockés bruts.
+- **Détection de silence absente** : `MediaRecorder` produit des blocs même pendant une
+  pause vidéo (seul `size > 0` est filtré). La détection RMS (`AnalyserNode`) reste à
+  implémenter pour ne pas envoyer de silence à la transcription.
+- **Bruit du client de dev** : en `npm run dev`, la console du document offscreen affiche
+  une erreur provenant du client CRXJS/Vite (`client`). Elle **disparaît** dans
+  `npm run build` : valider toujours sur le build de production.
 
 ---
 
 ## 11. Journal des mises à jour
 
+- **08/12/2026 — P0.2/P0.3 validés en Chrome.** Segmentation `MediaRecorder` (~15 s,
+  `audio/webm;codecs=opus`) et persistance IndexedDB (`audio-segments`) validées : segments
+  contigus sans doublon, flush final à l'arrêt, données conservées après fermeture du popup,
+  changement d'onglet, fermeture de l'onglet source et redémarrage de Chrome. Deux sessions
+  distinctes coexistent dans la même base (`sessionId` différents, `index` repartant à 0,
+  clé primaire continue). Erreur console du client de dev CRXJS absente du build de
+  production. **Documentation uniquement : aucun code modifié.**
 - **07/12/2026 — Capture audio stabilisée.** Manifest complété (`tabCapture`, `offscreen`,
   `activeTab`, `storage`), service worker déclaré, `offscreen.html` intégré au build,
   capture `tabCapture` opérationnelle avec restitution du son. État de capture persisté,

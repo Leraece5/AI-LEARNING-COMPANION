@@ -12,7 +12,6 @@
     },
     "default_popup": "src/popup/index.html"
   },
-  "options_page": "offscreen.html",
   "permissions": [
     "sidePanel",
     "tabCapture",
@@ -20,23 +19,19 @@
     "activeTab",
     "storage"
   ],
+  "commands": {
+    "stop-capture": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Arrêter la capture audio en cours"
+    }
+  },
   "background": {
     "service_worker": "service-worker-loader.js",
     "type": "module"
   },
   "side_panel": {
     "default_path": "src/sidepanel/index.html"
-  },
-  "web_accessible_resources": [
-    {
-      "matches": [
-        "<all_urls>"
-      ],
-      "resources": [
-        "**/*",
-        "*"
-      ],
-      "use_dynamic_url": false
-    }
-  ]
+  }
 }

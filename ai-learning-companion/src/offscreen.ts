@@ -19,7 +19,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'START_CAPTURE') {
     startCapture(message.data.streamId)
-      .then(() => sendResponse({ success: true }))
+      .then(() => sendResponse({ success: true, sessionId }))
       .catch((error: unknown) =>
         sendResponse({
           success: false,

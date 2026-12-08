@@ -27,6 +27,12 @@ export default defineManifest(({ command }) => ({
     'activeTab',
     'storage',
   ],
+  commands: {
+    'stop-capture': {
+      suggested_key: { default: 'Alt+Shift+S' },
+      description: 'Arrêter la capture audio en cours',
+    },
+  },
   background: {
     service_worker: 'src/background.ts',
     type: 'module',
