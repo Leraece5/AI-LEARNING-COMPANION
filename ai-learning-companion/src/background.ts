@@ -26,15 +26,21 @@ async function setupOffscreenDocument() {
   }
 }
 
-// Envoi avec quelques tentatives (le document offscreen peut ne pas être prêt)
-async function sendToOffscreen(message: Record<string, unknown>, attempts = 3) {
+// Envoi avec quelques tentatives (le document offscreen peut ne pas être prêt).
+// En mode dev, le loader CRXJS recharge la page : le listener peut mettre
+// plusieurs centaines de ms à s'enregistrer.
+async function sendToOffscreen(
+  message: Record<string, unknown>,
+  attempts = 3,
+  delayMs = 150
+) {
   let lastError: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
       return await chrome.runtime.sendMessage(message);
     } catch (error) {
       lastError = error;
-      await delay(150);
+      await delay(delayMs);
     }
   }
   throw lastError;
@@ -86,7 +92,8 @@ async function handleStartCapture() {
 
     const result = await sendToOffscreen(
       { target: 'offscreen', type: 'START_CAPTURE', data: { streamId } },
-      5
+      20,
+      250
     );
 
     if (result && result.success === false) {

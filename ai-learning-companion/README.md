@@ -1,614 +1,356 @@
-# Chrome Extension Template - React + Vite + TailwindCSS + shadcn/ui
+# AI Learning Companion — Cahier des charges officiel
 
-<div align="center">
+> **Référence absolue du projet.** Ce document décrit l'état réel, l'architecture,
+> les décisions validées, les cas limites et la trajectoire de mise en production.
+> Il est mis à jour à chaque phase terminée.
+>
+> **Dernière mise à jour :** 07/12/2026
+>
+> **Autorité documentaire** — en cas de conflit :
+> 1. `../CAHIERS DES CHARGES` tranche le **fonctionnel et le technique** ;
+> 2. le handoff de design (`AI-Learning-Companion-Interface`) tranche le **visuel** ;
+> 3. `../AGENTS.md` fixe les **règles de développement** ;
+> 4. ce README est la **référence opérationnelle** : il doit toujours refléter l'état réel.
+>
+> **Langue de travail :** français. Les décisions techniques sont expliquées simplement.
 
-![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-green?logo=googlechrome)
-![React](https://img.shields.io/badge/React-19.1.0-blue?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8.3-blue?logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-7.0.5-646CFF?logo=vite)
-![TailwindCSS](https://img.shields.io/badge/Tailwind-4.1.18-38B2AC?logo=tailwindcss)
-![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-latest-black)
+## Sommaire
 
-A modern, production-ready Chrome extension template with React, TypeScript, Vite, TailwindCSS v4, and shadcn/ui components.
-
-📦 **Install instantly**: `npm create crx-template@latest my-extension`
-
-[Features](#features) • [Installation](#-installation) • [Quick Start](#quick-start) • [Documentation](#documentation) • [Project Structure](#project-structure)
-
-</div>
-
----
-
-## 🚀 Features
-
-### Core Technologies
-- ⚡ **Vite 7** - Lightning-fast HMR and optimized builds
-- ⚛️ **React 19** - Latest React with modern hooks and features
-- 📘 **TypeScript** - Full type safety across the extension
-- 🎨 **TailwindCSS v4** - Latest Tailwind with native CSS support
-- 🎭 **shadcn/ui** - Beautiful, accessible component library
-- 🔧 **CRXJS Vite Plugin** - Seamless Chrome extension development
-
-### Chrome Extension Features
-- 📌 **Popup** - Extension popup interface
-- 📱 **Side Panel** - Modern side panel support (Chrome 114+)
-- 📝 **Content Scripts** - Inject UI into web pages
-- 🔐 **Manifest V3** - Latest Chrome extension manifest
-- 📦 **Auto-reload** - Instant updates during development
-- 🗜️ **Production Build** - Optimized and zipped for distribution
-
-### UI/UX Features
-- 🎨 **Pre-configured Theme** - Light/dark mode with CSS variables
-- 🧩 **Reusable Components** - Button, Card, and more from shadcn/ui
-- 💅 **Modern Styling** - Utility-first with Tailwind
-- ♿ **Accessible** - ARIA compliant components
-- 📐 **Responsive** - Mobile-first design approach
+1. [État d'avancement](#1-état-davancement)
+2. [Architecture et choix techniques](#2-architecture-et-choix-techniques)
+3. [Décisions d'architecture et UX](#3-décisions-darchitecture-et-ux-nouvelles-règles)
+4. [Gestion des cas limites](#4-gestion-des-cas-limites-edge-cases--priorité-production)
+5. [Cycle de vie des données](#5-cycle-de-vie-des-données-data-lifecycle)
+6. [Architecture backend (anticipation)](#6-architecture-backend-anticipation)
+7. [Architecture RAG (anticipation documentée)](#7-architecture-rag-assistant-ia--anticipation-documentée)
+8. [État « Traitement en cours »](#8-état-traitement-en-cours)
+9. [Design System](#9-design-system)
+10. [Limites connues](#10-limites-connues)
+11. [Journal des mises à jour](#11-journal-des-mises-à-jour)
 
 ---
 
-## � Installation
+## 1. État d'avancement
 
-Get started with a single command:
+| Phase | Périmètre | État |
+| --- | --- | --- |
+| P0.1 — Capture audio | `tabCapture` → document offscreen → `getUserMedia` → `AudioContext` ; start/stop fiable ; état persisté (`chrome.storage.session`) ; reprise sur erreur « active stream » ; réinitialisation sur fermeture d'onglet / fin de piste | **Terminée** (validée en Chrome) |
+| P0.2 — Segmentation `MediaRecorder` | Découpage ~15 s, `audio/webm;codecs=opus`, log par segment, flush final à l'arrêt | **En cours** — implémentée, validation Chrome à confirmer |
+| P0.3 — Persistance IndexedDB | Écriture immédiate de chaque segment, index `bySession` / `bySessionIndex` | **En cours** — implémentée, validation à confirmer |
+| P0.4 — Sessions locales | Entité session (id, onglet, début/fin, statut), reprise après fermeture de Chrome | À faire |
+| P0.5 — Transcription réelle | Backend Node/TS + fournisseur interchangeable | À faire |
+| P0.6 — Traduction EN → FR | Backend, conservation des deux versions | À faire |
+| P1 — Bibliothèque / export / recherche | Sessions, export TXT/PDF, recherche | Non commencé |
+| P2 — IA pédagogique | Résumés, assistant, quiz, flashcards | Non commencé |
+| P3 — Commercialisation | Compte, synchronisation, app Windows, abonnements | Non commencé |
 
-```bash
-# Using npm (recommended)
-npm create crx-template@latest my-extension
+**Phase actuelle :** implémentation et validation de `MediaRecorder` (segmentation 15 s)
+et d'IndexedDB. Ne pas démarrer P0.4+ avant validation de ces deux points.
 
-# Or using pnpm
-pnpm create crx-template@latest my-extension
+### Critères de sortie de la phase actuelle
 
-# Or using yarn
-yarn create crx-template@latest my-extension
-```
-
-Then follow the prompts and start building!
-
-```bash
-cd my-extension
-npm run dev
-```
-
----
-
-## 🚀 Features
-
-### Core Technologies
-- ⚡ **Vite 7** - Lightning-fast HMR and optimized builds
-- ⚛️ **React 19** - Latest React with modern hooks and features
-- 📘 **TypeScript** - Full type safety across the extension
-- 🎨 **TailwindCSS v4** - Latest Tailwind with native CSS support
-- 🎭 **shadcn/ui** - Beautiful, accessible component library
-- 🔧 **CRXJS Vite Plugin** - Seamless Chrome extension development
-
-### Chrome Extension Features
-- 📌 **Popup** - Extension popup interface
-- 📱 **Side Panel** - Modern side panel support (Chrome 114+)
-- 📝 **Content Scripts** - Inject UI into web pages
-- 🔐 **Manifest V3** - Latest Chrome extension manifest
-- 📦 **Auto-reload** - Instant updates during development
-- 🗜️ **Production Build** - Optimized and zipped for distribution
-
-### UI/UX Features
-- 🎨 **Pre-configured Theme** - Light/dark mode with CSS variables
-- 🧩 **Reusable Components** - Button, Card, and more from shadcn/ui
-- 💅 **Modern Styling** - Utility-first with Tailwind
-- ♿ **Accessible** - ARIA compliant components
-- 📐 **Responsive** - Mobile-first design approach
+- Sur une capture d'environ 45 s : au moins 3 segments produits, contigus, sans perte
+  ni doublon.
+- Un log par segment : index, taille, durée, type MIME.
+- Le nombre d'entrées IndexedDB est égal au nombre de segments produits.
+- Les données restent présentes après fermeture du popup, du side panel et après
+  réouverture de Chrome.
+- L'arrêt (popup, side panel ou raccourci) vide le dernier segment avant de fermer le flux.
+- Aucun segment vide n'est généré pendant une pause vidéo (voir §4).
 
 ---
 
-## 📋 Prerequisites
+## 2. Architecture et choix techniques
 
-Before you begin, ensure you have the following installed:
+### 2.1 Pipeline audio
 
-- **Node.js** (v18.0.0 or higher)
-- **npm**, **pnpm**, or **yarn**
-- **Google Chrome** or **Chromium-based browser**
+```text
+Onglet Chrome (son de la formation)
+        │
+        │  chrome.tabCapture.getMediaStreamId({ targetTabId })
+        │  (service worker, à la suite d'une action utilisateur)
+        ▼
+chrome.offscreen.createDocument({ reasons: [USER_MEDIA, AUDIO_PLAYBACK] })
+        │
+        ▼
+Document offscreen (invisible)
+        │  navigator.mediaDevices.getUserMedia({
+        │    audio: { mandatory: { chromeMediaSource: 'tab',
+        │                          chromeMediaSourceId: streamId } }
+        │  })
+        ▼
+MediaStream (une piste audio)
+        │
+        ├──► AudioContext({ latencyHint: 'playback' })
+        │        └── createMediaStreamSource(stream).connect(destination)
+        │            (le son de l'onglet reste audible : pas de mute)
+        │
+        └──► MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' })
+                 └── start(15 000)  → ondataavailable toutes les ~15 s
+                          │
+                          ▼
+                     Blob segment ──► IndexedDB (écriture immédiate)
+```
+
+Détails et contraintes :
+
+- `getMediaStreamId` est obtenu dans le service worker au plus près du geste utilisateur,
+  puis transmis au document offscreen.
+- Le réacheminement via `AudioContext` est **obligatoire** : sans lui, `tabCapture`
+  coupe le son de l'onglet pour l'utilisateur.
+- `latencyHint: 'playback'` évite les craquements d'une lecture continue sur du matériel
+  modeste.
+- `MediaRecorder` est démarré avec un `timeslice` de 15 000 ms ; le dernier bloc est vidé
+  par `stop()`. Le type MIME est détecté (`audio/webm;codecs=opus`, repli `audio/webm`).
+- Chaque segment porte : `sessionId`, `index`, `capturedAt`, `durationMs`, `mimeType`,
+  `size`, `blob`.
+- Le `sessionId` est généré au démarrage de la capture et partagé par tous les segments.
+
+### 2.2 Stockage local — rôle critique d'IndexedDB
+
+IndexedDB est la **couche de résilience**. Chaque segment est écrit **dès sa génération**,
+avant toute opération suivante, pour qu'aucune donnée ne soit perdue si :
+
+- le popup ou le side panel est fermé ;
+- le service worker est suspendu par Chrome ;
+- le navigateur plante ou est fermé brutalement ;
+- la transcription échoue ou est interrompue.
+
+Pourquoi pas `chrome.storage.local` ? Il est inadapté aux gros objets binaires, n'est pas
+conçu pour des `Blob` audio et n'offre pas d'index ni de transactions. Le son ne doit
+**jamais** être conservé uniquement en mémoire.
+
+Schéma actuel (base `ai-learning-companion`, version 1) :
+
+```text
+audio-segments
+  keyPath : id (autoIncrement)
+  index   : bySession      → sessionId
+  index   : bySessionIndex → [sessionId, index] (unique)
+  champs  : sessionId, index, capturedAt, durationMs, mimeType, size, blob
+```
+
+Stores prévus (non implémentés, phases suivantes) : `sessions`, `transcripts`,
+`translations`, `settings`.
+
+Le cycle de vie complet des données est décrit au §5.
+
+### 2.3 Surfaces de l'extension
+
+| Surface | Rôle |
+| --- | --- |
+| `src/background.ts` | Service worker : document offscreen, `getMediaStreamId`, orchestration start/stop, état persisté, badge, raccourci clavier, arrêt propre. |
+| `src/offscreen.ts` | Capture du flux, restitution audio, `MediaRecorder`, persistance immédiate des segments. |
+| `offscreen.html` | Page invisible du document offscreen (dev + build). |
+| `src/popup/` | Popup : Démarrer / Arrêter + statut. |
+| `src/sidepanel/` | Side panel : état de capture, futur espace de travail — **encore template**. |
+| `src/content/` | Content script — **désactivé** (le template injectait un bouton flottant ; à réactiver avec l'UI réelle). |
+| `src/lib/segment-store.ts` | Accès IndexedDB (segments). |
+| `manifest.config.ts` | Manifest MV3 : permissions, service worker, side panel, content script, `commands` (raccourci), `options_page` dev uniquement. |
+| `vite.config.ts` | Vite + CRXJS : entrée `offscreen.html` réservée au build, CORS extension, zip. |
+
+### 2.4 Stack technique
+
+- Frontend : React 19, TypeScript strict, Vite 7, Tailwind CSS v4, shadcn/ui.
+- Extension : Manifest V3, CRXJS, `chrome.tabCapture`, `chrome.offscreen`,
+  `chrome.storage`, `chrome.commands`, `MediaRecorder`, IndexedDB.
+- Backend (à créer) : Node.js + TypeScript, API REST (Express ou équivalent), SQLite
+  d'abord, migration PostgreSQL possible.
+- IA : fournisseurs interchangeables via adaptateurs (transcription, traduction,
+  assistant, quiz). **Aucune clé API dans l'extension.**
+- Cible matérielle : Windows 64 bits, 8 Go, i3, sans GPU. Aucun modèle IA lourd local.
 
 ---
 
-## 🏁 Quick Start
+## 3. Décisions d'architecture et UX (nouvelles règles)
 
-### Option 1: Create New Project (Recommended)
+### 3.1 Continuité de la capture
 
-```bash
-npm create crx-template@latest my-extension
-cd my-extension
-npm run dev
-```
+La capture **doit continuer** même si l'utilisateur change d'onglet ou navigue ailleurs
+dans Chrome. Le flux est attaché à l'onglet source, pas à l'onglet actif.
 
-### Option 2: Clone Repository
+- Ne jamais arrêter la capture sur un changement d'onglet.
+- Ne jamais arrêter la capture à la fermeture du popup ou du side panel.
+- L'arrêt n'a lieu que sur action explicite (voir §3.3) ou sur un cas limite (§4).
 
-```bash
-# Clone this repository
-git clone https://github.com/evildevill/crx-react-tailwind-shadcn-template.git
-cd crx-react-tailwind-shadcn-template
+### 3.2 Indicateur de statut
 
-# Install dependencies
-npm install
+L'utilisateur doit **toujours** savoir qu'une capture est en cours.
 
-# Start development
-npm run dev
-```
+Décision retenue :
 
-### Load Extension in Chrome
+- **Badge visuel sur l'icône de l'extension** : pastille rouge clignotante pendant la
+  capture (`chrome.action.setBadgeText` / `setBadgeBackgroundColor`, clignotement).
+- **État clair dans le side panel** : statut, onglet source, chronomètre, bouton Arrêter.
+  Le side panel reste ouvert sur le côté.
 
-1. Open Chrome and navigate to `chrome://extensions/`
-2. Enable **Developer mode** (toggle in top-right corner)
-3. Click **Load unpacked**
-4. Select the `dist` folder from your project
+C'est le meilleur compromis : contrôle permanent sans perturber la navigation. Le badge
+est dérivé du même état que le popup et le side panel (source de vérité unique :
+`chrome.storage.session`).
 
-### 5. Start Building! 🎉
+### 3.3 Arrêt de la capture
 
-Edit files in `src/` and see changes instantly reload in your extension.
+Trois canaux, une seule routine d'arrêt :
 
----
+1. **Popup de l'extension** — bouton « Arrêter ».
+2. **Side panel** — bouton « Arrêter ».
+3. **Raccourci clavier global** — `Alt+Shift+S` (via `chrome.commands`), à implémenter.
 
-## 📁 Project Structure
-
-```
-chrome-extension-template/
-├── public/                      # Static assets
-│   └── logo.png                # Extension icon
-├── src/
-│   ├── assets/                 # Images, SVGs, etc.
-│   │   ├── crx.svg
-│   │   ├── react.svg
-│   │   └── vite.svg
-│   ├── components/             # Shared React components
-│   │   ├── ui/                 # shadcn/ui components
-│   │   │   ├── button.tsx
-│   │   │   └── card.tsx
-│   │   └── HelloWorld.tsx      # Example component
-│   ├── lib/                    # Utility functions
-│   │   └── utils.ts            # shadcn/ui utilities
-│   ├── content/                # Content scripts
-│   │   ├── views/
-│   │   │   └── App.tsx         # Content script UI
-│   │   ├── index.css           # Content script styles
-│   │   └── main.tsx            # Content script entry
-│   ├── popup/                  # Extension popup
-│   │   ├── App.tsx             # Popup UI
-│   │   ├── index.css           # Popup styles (with theme)
-│   │   ├── index.html
-│   │   └── main.tsx            # Popup entry
-│   └── sidepanel/              # Side panel
-│       ├── App.tsx             # Side panel UI
-│       ├── index.css           # Side panel styles
-│       ├── index.html
-│       └── main.tsx            # Side panel entry
-├── components.json             # shadcn/ui configuration
-├── manifest.config.ts          # Chrome extension manifest
-├── package.json
-├── tsconfig.json               # TypeScript config (root)
-├── tsconfig.app.json           # TypeScript config (app)
-├── tsconfig.node.json          # TypeScript config (node)
-└── vite.config.ts              # Vite configuration
-```
+Tous les canaux convergent vers `handleStopCapture` dans le service worker. Aucun second
+moteur de capture, aucun état divergent. L'arrêt vide le dernier segment et libère les
+ressources.
 
 ---
 
-## 🛠️ Development Guide
+## 4. Gestion des cas limites (edge cases) — priorité production
 
-### Available Scripts
-
-```bash
-# Start development server with hot reload
-pnpm dev
-
-# Build for production
-pnpm build
-
-# Preview production build
-pnpm preview
-
-# Add shadcn/ui components
-pnpm dlx shadcn@latest add <component-name>
-```
-
-### Adding shadcn/ui Components
-
-This template comes with `button` and `card` components. Add more:
-
-```bash
-# Add single component
-pnpm dlx shadcn@latest add dialog
-
-# Add multiple components
-pnpm dlx shadcn@latest add dropdown-menu input label select
-
-# See all available components
-pnpm dlx shadcn@latest add
-```
-
-Available components: `accordion`, `alert`, `badge`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `separator`, `switch`, `tabs`, `toast`, and [many more](https://ui.shadcn.com/docs/components).
-
-### Project Configuration
-
-#### Manifest Configuration (`manifest.config.ts`)
-
-```typescript
-import { defineManifest } from '@crxjs/vite-plugin'
-
-export default defineManifest({
-  manifest_version: 3,
-  name: 'Your Extension Name',
-  version: '1.0.0',
-  permissions: ['sidePanel', 'activeTab', 'storage'],
-  // ... more configuration
-})
-```
-
-#### Vite Configuration (`vite.config.ts`)
-
-```typescript
-import tailwindcss from '@tailwindcss/vite'
-import { crx } from '@crxjs/vite-plugin'
-
-export default defineConfig({
-  plugins: [
-    tailwindcss(),      // TailwindCSS v4 plugin
-    react(),            // React plugin
-    crx({ manifest }), // CRXJS plugin
-  ],
-})
-```
+| Cas | Comportement attendu |
+| --- | --- |
+| **Changement d'onglet** | La capture continue (validé). Aucun impact sur le flux. |
+| **Pause de la vidéo** | Ne pas envoyer de segments vides. Détection de silence par seuil de volume (`AnalyserNode` / RMS) avant l'envoi à l'API de transcription. Les silences ne doivent pas polluer la facturation ni la transcription. |
+| **Fermeture de l'onglet source** | Arrêt propre du `MediaRecorder`, finalisation et persistance du segment en cours, puis notification à l'utilisateur : « capture arrêtée car l'onglet a été fermé ». Badge éteint, état réinitialisé. |
+| **Révocation des permissions** | Message d'erreur clair dans le side panel et le popup, sans échec silencieux. Indiquer comment réactiver la permission, réinitialiser l'état et éteindre le badge. |
+| **Erreur « active stream »** | Déjà gérée : arrêt du flux résiduel, court délai, nouvelle tentative. |
+| **Coupure réseau (futur backend)** | Aucune corruption locale ; segments non traités identifiables ; reprise possible. |
+| **Quota de stockage atteint** | Erreur explicite, pas de perte silencieuse ; proposer de libérer de l'espace. |
+| **Redémarrage de Chrome** | Les sessions et segments déjà écrits restent disponibles (à valider en P0.4). |
 
 ---
 
-## 🎨 Styling Guide
+## 5. Cycle de vie des données (Data Lifecycle)
 
-### TailwindCSS v4
+**Conservation par défaut :** les segments audio restent dans IndexedDB **jusqu'à ce que
+la transcription soit terminée et validée par l'utilisateur**.
 
-This template uses the latest TailwindCSS v4 with native CSS support:
+**Après transcription :** les segments audio sont **automatiquement supprimés**
+d'IndexedDB pour libérer de l'espace. Seul le texte est conservé (transcription originale
++ traduction).
 
-```css
-/* No tailwind.config.js needed! */
-@import "tailwindcss";
-@import "tw-animate-css";
+**Option utilisateur :** un réglage dans les paramètres permet de **télécharger l'audio
+original** (`.webm`) sur le disque avant sa suppression. Cela respecte la promesse
+« pas de perte de données ».
 
-/* Theme variables in CSS */
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  /* ... */
-}
+**Confidentialité :** les données restent **locales** tant que le backend n'est pas
+validé et déployé (RGPD). Aucun envoi à un service tiers sans action et information
+explicites de l'utilisateur.
+
+États d'une session :
+
+```text
+enregistrement → segments sauvegardés → traitement (transcription/traduction)
+→ transcrit → validé par l'utilisateur → audio supprimé (ou téléchargé)
+→ session archivée → suppression manuelle possible à tout moment
 ```
 
-### Using Tailwind Classes
-
-```tsx
-export default function MyComponent() {
-  return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <h1 className="text-4xl font-bold text-foreground">
-        Hello World
-      </h1>
-    </div>
-  )
-}
-```
-
-### Using shadcn/ui Components
-
-```tsx
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-
-export default function MyComponent() {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Welcome</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Button variant="default">Click me</Button>
-      </CardContent>
-    </Card>
-  )
-}
-```
-
-### Theme Customization
-
-Edit the CSS variables in `src/popup/index.css` (or other index.css files):
-
-```css
-:root {
-  --radius: 0.5rem;        /* Border radius */
-  --primary: oklch(...);   /* Primary color */
-  --secondary: oklch(...); /* Secondary color */
-  /* ... more variables */
-}
-```
+La suppression doit couvrir les blobs **et** les métadonnées associées.
 
 ---
 
-## 🏗️ Building for Production
+## 6. Architecture backend (anticipation)
 
-### Create Production Build
+Endpoints prévus (à valider avec le futur backend) :
 
-```bash
-pnpm build
-```
+| Méthode | Endpoint | Entrée | Sortie |
+| --- | --- | --- | --- |
+| `POST` | `/api/transcribe` | Un segment audio (+ langue source optionnelle) | Texte transcrit, langue détectée, horodatages |
+| `POST` | `/api/translate` | Un texte ou des segments alignés (+ langue cible) | Traduction FR, alignement conservé |
+| `POST` | `/api/chat` | Question + chunks RAG pertinents | Réponse IA ancrée dans la formation |
 
-This will:
-- Type-check your code
-- Build optimized bundles
-- Generate `dist/` folder
-- Create a ZIP file in `release/` folder
+Règles :
 
-### Testing Production Build
+- Validation stricte des fichiers audio (type, taille, durée).
+- Traitement ordonné des segments, sans doublon.
+- Adaptateurs interchangeables pour chaque fournisseur.
+- Clés API **uniquement** côté backend, via variables d'environnement.
+- Erreurs de quota et limites de service affichées.
 
-1. Build the extension: `pnpm build`
-2. Go to `chrome://extensions/`
-3. Remove the development version
-4. Load unpacked from the `dist/` folder
-5. Test all features
-
-### Publishing to Chrome Web Store
-
-1. Build your extension: `pnpm build`
-2. The ZIP file will be in `release/` folder
-3. Go to [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
-4. Click **New Item** and upload the ZIP file
-5. Fill in the required information
-6. Submit for review
+**Authentification :** pour le MVP, pas d'authentification — l'extension fonctionne en
+local. JWT sera introduit **uniquement** quand le backend sera déployé et que les clés
+API devront être protégées (limitation de débit incluse).
 
 ---
 
-## 📚 Extension Capabilities
+## 7. Architecture RAG (assistant IA) — anticipation documentée
 
-### Popup
+Pipeline cible (P2, non implémenté) :
 
-The popup appears when users click the extension icon in the toolbar.
+1. **Chunking** — découpage de la transcription en morceaux d'environ **500 caractères**,
+   avec chevauchement et alignement sur les horodatages.
+2. **Embeddings** — vectorisation des chunks (ex. OpenAI Embeddings ou modèle local).
+3. **Base vectorielle** — stockage des vecteurs (ex. FAISS local ou Pinecone cloud).
+4. **Retrieval** — recherche des chunks les plus pertinents pour la question.
+5. **Génération** — envoi des chunks pertinents + question au LLM pour une réponse
+   **ancrée dans la formation**. Ne jamais inventer d'information absente du cours.
 
-**Location:** `src/popup/`
-
-```tsx
-// src/popup/App.tsx
-export default function App() {
-  return (
-    <div className="w-96 p-4">
-      <h1>My Extension Popup</h1>
-      {/* Your UI here */}
-    </div>
-  )
-}
-```
-
-### Side Panel
-
-Modern side panel interface (Chrome 114+).
-
-**Location:** `src/sidepanel/`
-
-```tsx
-// src/sidepanel/App.tsx
-export default function App() {
-  return (
-    <div className="min-h-screen p-6">
-      <h1>Side Panel</h1>
-      {/* Your UI here */}
-    </div>
-  )
-}
-```
-
-### Content Scripts
-
-Inject UI and functionality into web pages.
-
-**Location:** `src/content/`
-
-```tsx
-// src/content/views/App.tsx
-function App() {
-  return (
-    <div className="fixed bottom-4 right-4">
-      {/* Floating UI on web pages */}
-    </div>
-  )
-}
-```
-
-**Configure matches in** `manifest.config.ts`:
-
-```typescript
-content_scripts: [{
-  js: ['src/content/main.tsx'],
-  matches: ['https://*.example.com/*'],  // Specify URLs
-}]
-```
+Contraintes : coût maîtrisé, confidentialité, fournisseur interchangeable, citations
+avec horodatages.
 
 ---
 
-## 🔧 Common Tasks
+## 8. État « Traitement en cours »
 
-### Change Extension Name
+Une fois la capture arrêtée, l'interface doit afficher un état clair de **« Traitement en
+cours »** (transcription et traduction) avant l'affichage du résultat final :
 
-Edit `package.json`:
-
-```json
-{
-  "name": "my-awesome-extension",
-  "version": "1.0.0"
-}
-```
-
-The `manifest.config.ts` automatically uses these values.
-
-### Add Chrome Permissions
-
-Edit `manifest.config.ts`:
-
-```typescript
-permissions: [
-  'storage',      // Chrome storage API
-  'activeTab',    // Access active tab
-  'tabs',         // Access all tabs
-  'scripting',    // Execute scripts
-  'notifications' // Show notifications
-]
-```
-
-### Add Background Service Worker
-
-Create `src/background/index.ts`:
-
-```typescript
-chrome.runtime.onInstalled.addListener(() => {
-  console.log('Extension installed')
-})
-```
-
-Update `manifest.config.ts`:
-
-```typescript
-background: {
-  service_worker: 'src/background/index.ts'
-}
-```
-
-### Use Chrome Storage API
-
-```typescript
-// Save data
-await chrome.storage.local.set({ key: 'value' })
-
-// Get data
-const { key } = await chrome.storage.local.get('key')
-```
-
-### Communicate Between Components
-
-```typescript
-// Send message from content script
-chrome.runtime.sendMessage({ type: 'HELLO' })
-
-// Listen in background or popup
-chrome.runtime.onMessage.addListener((message) => {
-  if (message.type === 'HELLO') {
-    console.log('Received message')
-  }
-})
-```
+- statut global et progression (% ou segments traités / total) ;
+- états par segment : en attente, en cours, terminé, échec ;
+- erreurs explicites et possibilité de réessayer ;
+- aucun faux succès : ne jamais afficher un résultat tant qu'il n'existe pas réellement.
 
 ---
 
-## 🎯 Best Practices
+## 9. Design System
 
-### TypeScript
+L'interface finale suivra les **maquettes validées sur Open Design** : palette violette
+**#6040E8**, Tailwind CSS, shadcn/ui. La transition vers cette interface se fera **après
+validation des P0**.
 
-- Use strict mode (enabled by default)
-- Define types for all props and state
-- Use Chrome API types from `@types/chrome`
+- Ne pas remplacer l'identité visuelle par un dashboard générique.
+- Préserver la structure, les cartes, la typographie, les espacements et les icônes.
+- Fournir des états honnêtes : chargement, vide, erreur, succès.
+- Les boutons doivent avoir de vraies actions ; la navigation doit fonctionner.
 
-### Performance
-
-- Lazy load heavy components: `const Component = lazy(() => import('./Component'))`
-- Use `React.memo()` for expensive components
-- Optimize images and assets
-
-### Security
-
-- Validate all user inputs
-- Use Content Security Policy (CSP)
-- Avoid `eval()` and inline scripts
-- Sanitize HTML content
-
-### Code Organization
-
-- Keep components small and focused
-- Use custom hooks for shared logic
-- Separate business logic from UI
-- Use TypeScript interfaces for data structures
+État actuel : le side panel et le content script sont encore des templates.
 
 ---
 
-## 🐛 Troubleshooting
+## 10. Limites connues
 
-### Extension doesn't load
-
-- Check console for errors in `chrome://extensions/`
-- Ensure `pnpm dev` is running
-- Try reloading the extension
-- Clear the `dist/` folder and rebuild
-
-### Styles not applying
-
-- Check if CSS is imported in main.tsx files
-- Verify Tailwind classes are correct
-- Check browser DevTools for CSS errors
-
-### HMR not working
-
-- Restart the dev server: `pnpm dev`
-- Reload the extension in Chrome
-- Check Vite config for correct paths
-
-### Content script not injecting
-
-- Verify `matches` pattern in `manifest.config.ts`
-- Check permissions in manifest
-- Test on correct URLs
-- Check console for CSP errors
+- **Mode dev CRXJS** : historiquement, `offscreen.html` n'était pas généré en dev
+  (`npm run dev`). **Solution retenue :** `options_page: 'offscreen.html'` **en mode
+  serve uniquement** (`manifest.config.ts`) + entrée `offscreen.html` réservée au build
+  (`vite.config.ts`). Relancer `npm run dev` après toute modification de ces deux fichiers.
+- **Blocs WebM partagés** : les segments `timeslice` partagent l'en-tête WebM. Ils sont
+  contigus et sans perte, mais un bloc isolé n'est pas toujours décodable seul. La
+  transcription devra traiter la session complète (concaténation) ou une stratégie de
+  segments autonomes sera choisie et documentée.
+- **Side panel** : encore à l'état de template. **Content script** : désactivé (aucune
+  injection tant que l'UI réelle n'est pas prête).
+- **Backend absent** : aucun appel réseau réel pour l'instant ; transcription et
+  traduction non branchées.
+- **Une seule capture active par onglet** (contrainte Chrome) ; `getMediaStreamId` doit
+  suivre un geste utilisateur.
+- **Pas encore de sessions/bibliothèque/export** : les segments sont stockés bruts.
 
 ---
 
-## 📖 Documentation & Resources
+## 11. Journal des mises à jour
 
-### Official Documentation
+- **07/12/2026 — Capture audio stabilisée.** Manifest complété (`tabCapture`, `offscreen`,
+  `activeTab`, `storage`), service worker déclaré, `offscreen.html` intégré au build,
+  capture `tabCapture` opérationnelle avec restitution du son. État de capture persisté,
+  démarrage idempotent (« active stream »), gestion d'erreurs propre.
+- **07/12/2026 — Mode dev, segments et persistance.** `offscreen.html` généré en dev via
+  `options_page` conditionné à `command === 'serve'` (entrée rollup réservée au build).
+  `MediaRecorder` ~15 s (`audio/webm;codecs=opus`) avec log par segment et flush final.
+  `src/lib/segment-store.ts` : sauvegarde immédiate dans IndexedDB.
+- **07/12/2026 — Consolidation du cahier des charges (ce document).** Ajout des sections
+  1–11 : état d'avancement, pipeline audio, rôle d'IndexedDB, continuité de capture,
+  badge + side panel, arrêt multi-canal (`Alt+Shift+S`), cas limites, cycle de vie des
+  données, endpoints backend, architecture RAG, état « Traitement en cours », design
+  system et limites connues. **Documentation uniquement : aucun code modifié.**
 
-- [Chrome Extensions Docs](https://developer.chrome.com/docs/extensions/)
-- [Manifest V3 Migration](https://developer.chrome.com/docs/extensions/mv3/intro/)
-- [React Documentation](https://react.dev/)
-- [TypeScript Documentation](https://www.typescriptlang.org/)
-- [Vite Documentation](https://vite.dev/)
-- [TailwindCSS Documentation](https://tailwindcss.com/)
-- [shadcn/ui Documentation](https://ui.shadcn.com/)
-- [CRXJS Documentation](https://crxjs.dev/vite-plugin)
+### Maintenance de ce document
 
-### Community & Support
-
-- [Chrome Extensions Google Group](https://groups.google.com/a/chromium.org/g/chromium-extensions)
-- [Stack Overflow - Chrome Extensions](https://stackoverflow.com/questions/tagged/google-chrome-extension)
-- [shadcn/ui Discord](https://discord.gg/shadcn)
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🌟 Acknowledgments
-
-- [Vite](https://vite.dev/) - Next generation frontend tooling
-- [CRXJS](https://crxjs.dev/) - Chrome extension development made easy
-- [shadcn/ui](https://ui.shadcn.com/) - Beautiful component library
-- [TailwindCSS](https://tailwindcss.com/) - Utility-first CSS framework
-- [React](https://react.dev/) - JavaScript library for UI
-
----
-
-<div align="center">
-
-**Built with ❤️ for Chrome Extension Developers**
-
-[⭐ Star this repo](https://github.com/evildevill/crx-react-tailwind-shadcn-template) if you find it helpful!
-
-</div>
+À chaque phase terminée : mettre à jour le tableau §1, les décisions §3–§9 si elles
+évoluent, les limites §10, puis ajouter une entrée datée ici.

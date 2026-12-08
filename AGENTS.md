@@ -233,28 +233,82 @@ La V1 est réussie lorsque l'utilisateur peut :
 
 ## 14. État de référence actuel du projet (constat, à corriger en priorité)
 
-Déjà écrit :
-- `src/popup/App.tsx` : bouton Démarrer/Arrêter la capture.
-- `src/background.ts` : création du document offscreen, récupération du `streamId`, messages à l'offscreen.
-- `src/offscreen.ts` + `offscreen.html` : capture du son d'onglet, son maintenu audible ; `TODO` transcription non implémentée.
+Déjà écrit et validé :
+- **P0.1 — Capture audio : terminée.** `src/popup/App.tsx` (bouton Démarrer/Arrêter synchronisé avec `chrome.storage.session`, état `busy`, erreurs lisibles), `src/background.ts` (document offscreen `USER_MEDIA` + `AUDIO_PLAYBACK`, `getMediaStreamId`, start idempotent avec reprise « active stream », verrou `isBusy`, réinitialisation sur fermeture d'onglet / fin de piste), `src/offscreen.ts` + `offscreen.html` (capture du son d'onglet, son maintenu audible via `latencyHint: 'playback'`).
+- **P0.2/P0.3 — Implémentés, validation Chrome en attente.** `MediaRecorder` (~15 s, `audio/webm;codecs=opus`, repli `audio/webm`, log par segment, flush final) et `src/lib/segment-store.ts` (sauvegarde immédiate dans IndexedDB `audio-segments`, index `bySession` / `bySessionIndex`).
+- `manifest.config.ts` : permissions `sidePanel`, `tabCapture`, `offscreen`, `activeTab`, `storage` ; service worker déclaré ; `options_page: offscreen.html` en mode serve uniquement (solution dev CRXJS).
+- `vite.config.ts` : entrée `offscreen.html` réservée au build (`command === 'build'`), sinon CRXJS ne régénère plus `dist/` ; CORS chrome-extension ; zip.
 
 Encore au stade template (à remplacer) :
 - `src/sidepanel/App.tsx`, `src/content/views/App.tsx`, `src/components/HelloWorld.tsx`.
 
-Non implémenté : transcription, traduction, sauvegarde, sessions, bibliothèque, export, backend, IA.
+Non implémenté : sessions persistantes/bibliothèque, transcription, traduction, export, backend, IA.
 
-**Blocages connus à traiter avant toute nouvelle fonctionnalité :**
-1. `manifest.config.ts` : permissions incomplètes (manque `tabCapture`, `offscreen`, `activeTab`, `storage`, host permissions) ; `contentSettings` inutile.
-2. Service worker non déclaré dans le manifest → `src/background.ts` jamais chargé.
-3. `offscreen.html` non intégré au build → `chrome.offscreen.createDocument` échouera.
-4. `dist/` est un build de dev périmé (pointe vers `localhost:5173`) et diverge du manifest source.
-5. Pas encore de `MediaRecorder` : aucune donnée audio produite.
-6. `getMediaStreamId` doit être appelé depuis un geste utilisateur (depuis le popup), pas depuis le service worker.
+**Points restants à traiter (P0) :**
+1. Valider en Chrome les segments + IndexedDB (nombre, continuité, absence de doublon, flush final).
+2. Les blocs `MediaRecorder` (timeslice) partagent l'en-tête WebM : la transcription devra traiter la session complète ou une stratégie de segments autonomes sera choisie et documentée.
+3. Ajouter l'entité session (id, onglet, début/fin, statut) et la reprise après fermeture de Chrome.
+4. Implémenter les décisions UX validées (§15) : badge clignotant, état side panel, raccourci `Alt+Shift+S`, détection de silence, notification de fermeture d'onglet, erreurs de permissions.
+5. `getMediaStreamId` est appelé depuis le service worker : fonctionne, mais reste dépendant du geste utilisateur (à surveiller).
 
-**Prochaine étape :** terminer et valider le P0 « capture audio réelle » (corriger le manifest/offscreen, tester la capture, puis brancher MediaRecorder → segments → transcription).
+**Prochaine étape :** valider P0.2/P0.3 en Chrome (`npm run dev`), puis sessions locales + indicateurs UX (§15).
 
 ---
 
-## 15. Règle de mise à jour
+## 15. Décisions produit et UX validées (consolidation)
+
+Ces décisions sont validées et s'appliquent à toutes les phases suivantes.
+
+### 15.1 Continuité de la capture
+- La capture continue malgré le changement d'onglet ou la navigation dans Chrome.
+- Elle ne s'arrête jamais à la fermeture du popup ou du side panel.
+- Seul un arrêt explicite (§15.3) ou un cas limite (§15.4) l'interrompt.
+
+### 15.2 Indicateur de statut
+- L'utilisateur doit toujours savoir qu'une capture est active.
+- Badge sur l'icône (pastille rouge clignotante) **et** état clair dans le side panel (qui reste ouvert).
+- Source de vérité unique : `chrome.storage.session` ; badge, popup et side panel dérivent du même état.
+
+### 15.3 Arrêt multi-canal
+- Popup (bouton « Arrêter »), side panel (bouton « Arrêter »), raccourci global `Alt+Shift+S` (`chrome.commands`).
+- Une seule routine d'arrêt ; aucun second moteur de capture.
+
+### 15.4 Cas limites obligatoires
+- Changement d'onglet : la capture continue.
+- Pause vidéo : pas de segments vides ; détection de silence (seuil de volume / RMS) avant l'envoi à la transcription.
+- Fermeture de l'onglet source : arrêt propre, flush du segment en cours, notification à l'utilisateur.
+- Révocation des permissions : erreur claire dans le side panel et le popup, état réinitialisé, badge éteint.
+- Quota/stockage : erreurs explicites, aucune perte silencieuse.
+
+### 15.5 Cycle de vie des données
+- Segments conservés dans IndexedDB jusqu'à transcription terminée **et** validée par l'utilisateur.
+- Après transcription : audio supprimé automatiquement ; seul le texte est conservé.
+- Option paramètres : téléchargement de l'audio original (`.webm`) avant suppression.
+- Données locales tant que le backend n'est pas validé (RGPD).
+- Suppression manuelle possible ; elle couvre les blobs **et** les métadonnées.
+
+### 15.6 Backend (anticipation)
+- Endpoints prévus : `POST /api/transcribe`, `POST /api/translate`, `POST /api/chat`.
+- MVP : pas d'authentification (fonctionnement local). JWT uniquement après déploiement du backend et protection des clés.
+- Clés API uniquement côté serveur (variables d'environnement), adaptateurs interchangeables.
+
+### 15.7 RAG (anticipation, P2)
+- Chunking ~500 caractères avec chevauchement.
+- Embeddings (OpenAI ou modèle local).
+- Base vectorielle (FAISS ou Pinecone).
+- Retrieval des chunks pertinents puis génération par LLM, ancrée dans la formation (aucune invention).
+
+### 15.8 État « Traitement en cours »
+- Après l'arrêt : afficher clairement la transcription/traduction en cours avant le résultat final.
+- Progression, statuts par segment, erreurs et possibilité de réessayer.
+- Ne jamais afficher un faux succès.
+
+### 15.9 Design system
+- Interface finale = maquettes Open Design validées : violet `#6040E8`, Tailwind, shadcn/ui.
+- Transition après validation des P0 ; préserver l'identité visuelle.
+
+---
+
+## 16. Règle de mise à jour
 
 Toute nouvelle règle ne peut être ajoutée que si elle découle du `CAHIERS DES CHARGES` ou d'une décision technique explicitement validée et documentée (§5, règle 9). Mettre à jour ce fichier en conséquence.

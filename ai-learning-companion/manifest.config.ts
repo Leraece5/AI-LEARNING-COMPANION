@@ -1,7 +1,7 @@
 import { defineManifest } from '@crxjs/vite-plugin'
 import pkg from './package.json'
 
-export default defineManifest({
+export default defineManifest(({ command }) => ({
   manifest_version: 3,
   name: pkg.name,
   description: pkg.description,
@@ -15,6 +15,11 @@ export default defineManifest({
     },
     default_popup: 'src/popup/index.html',
   },
+  // En dev, CRXJS ne régénère que les HTML déclarés dans le manifest.
+  // On déclare donc offscreen.html comme page (dev uniquement) pour que son
+  // loader dev soit produit. En production, l'entrée est fournie par
+  // build.rollupOptions.input (vite.config.ts).
+  ...(command === 'serve' ? { options_page: 'offscreen.html' } : {}),
   permissions: [
     'sidePanel',
     'tabCapture',
@@ -26,11 +31,9 @@ export default defineManifest({
     service_worker: 'src/background.ts',
     type: 'module',
   },
-  content_scripts: [{
-    js: ['src/content/main.tsx'],
-    matches: ['https://*/*'],
-  }],
+  // Content script désactivé pour l'instant : le template injectait un bouton
+  // flottant visible sur toutes les pages. À réactiver quand l'UI réelle sera prête.
   side_panel: {
     default_path: 'src/sidepanel/index.html',
   },
-})
+}))

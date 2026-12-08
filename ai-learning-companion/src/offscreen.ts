@@ -1,10 +1,21 @@
-// src/offscreen.ts
-let outputAudioContext: AudioContext | null = null;
-let mediaStream: MediaStream | null = null;
+import { countSegments, saveAudioSegment } from '@/lib/segment-store'
+
+const SEGMENT_DURATION_MS = 15_000
+const PREFERRED_MIME_TYPE = 'audio/webm;codecs=opus'
+const FALLBACK_MIME_TYPE = 'audio/webm'
+
+let outputAudioContext: AudioContext | null = null
+let mediaStream: MediaStream | null = null
+let mediaRecorder: MediaRecorder | null = null
+let sessionId: string | null = null
+let segmentIndex = 0
+let segmentStartedAt = 0
+let writeQueue: Promise<void> = Promise.resolve()
+let stopping: Promise<void> | null = null
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  console.log('[offscreen] message reçu :', message.type);
-  if (message.target !== 'offscreen') return;
+  console.log('[offscreen] message reçu :', message.type)
+  if (message.target !== 'offscreen') return
 
   if (message.type === 'START_CAPTURE') {
     startCapture(message.data.streamId)
@@ -19,15 +30,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'STOP_CAPTURE') {
-    stopCapture();
-    sendResponse({ success: true });
+    stopCapture()
+      .then(() => sendResponse({ success: true }))
+      .catch((error: unknown) =>
+        sendResponse({
+          success: false,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      );
     return true;
   }
 });
 
 async function startCapture(streamId: string) {
   // Idempotent : repartir d'un état propre avant toute nouvelle capture
-  stopCapture();
+  await stopCapture()
 
   try {
     // 1. Obtenir le flux audio de l'onglet
@@ -62,30 +79,146 @@ async function startCapture(streamId: string) {
       outputLatency: outputAudioContext.outputLatency
     });
 
+    sessionId = crypto.randomUUID();
+    segmentIndex = 0;
+    segmentStartedAt = Date.now();
+    startRecorder();
+
     track?.addEventListener('ended', () => {
       console.log('[offscreen] piste audio terminée');
-      stopCapture();
-      chrome.runtime
-        .sendMessage({ target: 'background', action: 'captureEnded' })
-        .catch(() => {});
+      void handleTrackEnded();
     });
 
-    console.log('[offscreen] Capture démarrée et son préservé !');
+    console.log('[offscreen] Capture démarrée et son préservé !', {
+      sessionId,
+      mimeType: mediaRecorder?.mimeType,
+      segmentDurationMs: SEGMENT_DURATION_MS
+    });
   } catch (error) {
     console.error('[offscreen] Erreur de capture :', error);
-    stopCapture();
+    await stopCapture();
     throw error;
   }
 }
 
-function stopCapture() {
+function startRecorder() {
+  if (!mediaStream) return;
+
+  const mimeType = MediaRecorder.isTypeSupported(PREFERRED_MIME_TYPE)
+    ? PREFERRED_MIME_TYPE
+    : FALLBACK_MIME_TYPE;
+
+  mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
+
+  mediaRecorder.addEventListener('dataavailable', event => {
+    if (event.data.size > 0) {
+      handleSegment(event.data);
+    }
+  });
+
+  mediaRecorder.addEventListener('error', event => {
+    const error = (event as Event & { error?: DOMException }).error;
+    console.error('[offscreen] MediaRecorder erreur :', error ?? event);
+  });
+
+  mediaRecorder.start(SEGMENT_DURATION_MS);
+
+  console.log('[offscreen] MediaRecorder démarré :', {
+    mimeType: mediaRecorder.mimeType,
+    timesliceMs: SEGMENT_DURATION_MS
+  });
+}
+
+function handleSegment(blob: Blob) {
+  if (!sessionId) return;
+
+  const now = Date.now();
+  const durationMs = now - segmentStartedAt;
+  const index = segmentIndex++;
+  const capturedAt = now - durationMs;
+  segmentStartedAt = now;
+
+  console.log(`[offscreen] segment #${index} reçu :`, {
+    sizeBytes: blob.size,
+    durationMs,
+    mimeType: blob.type,
+    sessionId
+  });
+
+  writeQueue = writeQueue
+    .then(() =>
+      saveAudioSegment({
+        sessionId: sessionId as string,
+        index,
+        capturedAt,
+        durationMs,
+        mimeType: blob.type || mediaRecorder?.mimeType || FALLBACK_MIME_TYPE,
+        size: blob.size,
+        blob
+      })
+    )
+    .then(() => {
+      console.log(`[offscreen] segment #${index} sauvegardé (IndexedDB)`);
+    })
+    .catch(error => {
+      console.error(`[offscreen] échec sauvegarde segment #${index} :`, error);
+    });
+}
+
+async function handleTrackEnded() {
+  await stopCapture();
+
+  if (sessionId) {
+    try {
+      const total = await countSegments(sessionId);
+      console.log('[offscreen] segments persistés pour la session', sessionId, ':', total);
+    } catch (error) {
+      console.error('[offscreen] comptage des segments impossible :', error);
+    }
+  }
+
+  chrome.runtime
+    .sendMessage({ target: 'background', action: 'captureEnded' })
+    .catch(() => {});
+}
+
+function stopCapture(): Promise<void> {
+  if (stopping) return stopping;
+  stopping = doStopCapture().finally(() => {
+    stopping = null;
+  });
+  return stopping;
+}
+
+async function doStopCapture() {
+  const recorder = mediaRecorder;
+
+  if (recorder && recorder.state !== 'inactive') {
+    await new Promise<void>(resolve => {
+      recorder.addEventListener('stop', () => resolve(), { once: true });
+      try {
+        recorder.stop();
+      } catch {
+        resolve();
+      }
+    });
+  }
+  mediaRecorder = null;
+
+  // Attend que tous les segments en cours d'écriture soient persistés
+  await writeQueue;
+
   if (mediaStream) {
     mediaStream.getTracks().forEach(track => track.stop());
     mediaStream = null;
   }
   if (outputAudioContext) {
-    outputAudioContext.close().catch(() => {});
+    await outputAudioContext.close().catch(() => {});
     outputAudioContext = null;
   }
-  console.log('[offscreen] Capture arrêtée.');
+
+  console.log('[offscreen] Capture arrêtée.', {
+    sessionId,
+    segmentsProduced: segmentIndex
+  });
 }

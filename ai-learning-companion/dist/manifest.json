@@ -12,6 +12,7 @@
     },
     "default_popup": "src/popup/index.html"
   },
+  "options_page": "offscreen.html",
   "permissions": [
     "sidePanel",
     "tabCapture",
@@ -23,31 +24,17 @@
     "service_worker": "service-worker-loader.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "js": [
-        "assets/main.tsx-loader-DPMqkJcw.js"
-      ],
-      "matches": [
-        "https://*/*"
-      ],
-      "css": [
-        "assets/main-Do1OhXlX.css"
-      ]
-    }
-  ],
   "side_panel": {
     "default_path": "src/sidepanel/index.html"
   },
   "web_accessible_resources": [
     {
       "matches": [
-        "https://*/*"
+        "<all_urls>"
       ],
       "resources": [
-        "assets/client-DiPfcqC1.js",
-        "assets/card-MW92piJv.js",
-        "assets/main.tsx-sznXJQAR.js"
+        "**/*",
+        "*"
       ],
       "use_dynamic_url": false
     }

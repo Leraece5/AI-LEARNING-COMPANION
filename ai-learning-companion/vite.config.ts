@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import manifest from './manifest.config.js'
 import { name, version } from './package.json'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': `${path.resolve(__dirname, 'src')}`,
@@ -20,11 +20,12 @@ export default defineConfig({
     zip({ outDir: 'release', outFileName: `crx-${name}-${version}.zip` }),
   ],
   build: {
-    rollupOptions: {
-      input: {
-        offscreen: 'offscreen.html',
-      },
-    },
+    // En dev (serve), CRXJS gère les HTML via le manifest. Déclarer une entrée
+    // HTML ici casserait son file-writer (crx:stub-input) et offscreen.html ne
+    // serait pas régénéré. On réserve donc cette entrée au build de production.
+    ...(command === 'build'
+      ? { rollupOptions: { input: { offscreen: 'offscreen.html' } } }
+      : {}),
   },
   server: {
     cors: {
@@ -33,4 +34,4 @@ export default defineConfig({
       ],
     },
   },
-})
+}))
