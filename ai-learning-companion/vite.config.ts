@@ -24,7 +24,11 @@ export default defineConfig(({ command }) => ({
     // HTML ici casserait son file-writer (crx:stub-input) et offscreen.html ne
     // serait pas régénéré. On réserve donc cette entrée au build de production.
     ...(command === 'build'
-      ? { rollupOptions: { input: { offscreen: 'offscreen.html' } } }
+      ? {
+          rollupOptions: {
+            input: { offscreen: 'offscreen.html', app: 'app.html' },
+          },
+        }
       : {}),
   },
   server: {

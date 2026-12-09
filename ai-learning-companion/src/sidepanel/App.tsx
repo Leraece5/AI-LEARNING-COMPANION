@@ -87,6 +87,10 @@ export default function App() {
     })
   }
 
+  const openTranscript = () => {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('app.html') })
+  }
+
   return (
     <div className="min-h-screen bg-background p-6 text-foreground">
       <header className="mb-6">
@@ -138,6 +142,16 @@ export default function App() {
           </p>
         ) : null}
       </div>
+
+      {import.meta.env.PROD ? (
+        <Button className="mt-3 w-full" variant="outline" onClick={openTranscript}>
+          Ouvrir la transcription
+        </Button>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Page transcription disponible dans le build de production.
+        </p>
+      )}
 
       <p className="mt-4 text-xs text-muted-foreground">
         Raccourci d’arrêt : Alt+Shift+S

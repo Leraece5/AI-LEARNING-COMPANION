@@ -1,4 +1,7 @@
-import type { ProviderId } from '@/core/providers/capabilities'
+import {
+  isCapabilityRequired,
+  type ProviderId,
+} from '@/core/providers/capabilities'
 import {
   PROVIDER_DEFINITIONS,
   type ProviderTransport,
@@ -21,6 +24,10 @@ abstract class MockTranslationProvider implements TranslationProvider {
 
   get name(): string {
     return this.id
+  }
+
+  get isRequired(): boolean {
+    return isCapabilityRequired(this.capability)
   }
 
   async translate(text: string, targetLanguage: string): Promise<string> {

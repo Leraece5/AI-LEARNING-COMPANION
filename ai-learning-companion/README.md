@@ -4,7 +4,7 @@
 > les décisions validées, les cas limites et la trajectoire de mise en production.
 > Il est mis à jour à chaque phase terminée.
 >
-> **Dernière mise à jour :** 08/12/2026
+> **Dernière mise à jour :** 09/12/2026
 >
 > **Autorité documentaire** — en cas de conflit :
 > 1. `../CAHIERS DES CHARGES` tranche le **fonctionnel et le technique** ;
@@ -21,7 +21,7 @@
 3. [Décisions d'architecture et UX](#3-décisions-darchitecture-et-ux-nouvelles-règles)
 4. [Gestion des cas limites](#4-gestion-des-cas-limites-edge-cases--priorité-production)
 5. [Cycle de vie des données](#5-cycle-de-vie-des-données-data-lifecycle)
-6. [Architecture backend (anticipation)](#6-architecture-backend-anticipation)
+6. [Architecture backend](#6-architecture-backend-p05a-implémenté-extensions-prévues)
 7. [Architecture RAG (anticipation documentée)](#7-architecture-rag-assistant-ia--anticipation-documentée)
 8. [État « Traitement en cours »](#8-état-traitement-en-cours)
 9. [Design System](#9-design-system)
@@ -40,17 +40,22 @@
 | P0.3 — Persistance IndexedDB | Écriture immédiate de chaque segment, index `bySession` / `bySessionIndex` | **Terminée** (validée en Chrome le 08/12/2026) |
 | P0.4 — Sessions locales / UX | Entité session (id, onglet, début/fin, statut, segments), reprise après fermeture de Chrome, badge, raccourci `Alt+Shift+S`, side panel réel | **Terminée** (validée en Chrome le 08/12/2026) |
 | P0.5.0 — Socle fournisseurs | Registre de capacités, adaptateurs, mocks (aucun appel réseau) | **Terminé** (scaffold, build OK) |
-| P0.5a — Transcription batch | Backend Node/TS + Groq (gratuit), concaténation WebM | À faire |
+| P0.5.1 — Clés optionnelles / LLM-first / export | `isRequired`, services traduction/assistant, page transcription `app.html` (design), export Copier/PDF/DOCX (`jspdf`, `docx`) | **Terminé et validé en Chrome** (page, recherche, copie, PDF, Word, TXT) |
+| P0.5a — Transcription batch | Backend Node/TS + Groq (gratuit), SQLite, concaténation WebM, bouton « Transcrire » | **En cours** (backend + extension branchés, build OK ; test Groq réel à faire) |
 | P0.5b — Transcription progressive | Segments autonomes ou streaming (§4.3) | À faire |
-| P0.6 — Traduction EN → FR | Backend, conservation des deux versions | À faire |
-| P1 — Bibliothèque / export / recherche | Sessions, export TXT/PDF, recherche | Non commencé |
+| P0.6 — Traduction EN → FR | LLM prioritaire (optionnel), DeepL secondaire ; deux versions | À faire (UI) |
+| P1 — Bibliothèque / recherche | Sessions, recherche | Non commencé |
 | P2 — IA pédagogique | Résumés, assistant, quiz, flashcards | Non commencé |
 | P3 — Commercialisation | Compte, synchronisation, app Windows, abonnements | Non commencé |
 
-**Phase actuelle :** P0.4 **validé en Chrome le 08/12/2026** et **P0.5.0 (socle
-fournisseurs, mocks) en place et compilé**. Prochaine étape : **P0.5a** (pipeline batch,
-Groq gratuit), puis **P0.5b** (progressivité §4.3). Décisions validées : Groq (gratuit),
-batch puis progressif, budget gratuit, clés cloud côté backend (modèle hybride).
+**Phase actuelle :** P0.4 et P0.5.1 sont **validés en Chrome le 08/12/2026**. P0.5a est
+**branché de bout en bout** : le backend local Express + SQLite est créé, l'extension
+envoie l'audio de la session à `POST /api/transcribe`, Groq Whisper renvoie la
+transcription, puis elle est enregistrée côté backend et dans IndexedDB. `npm run build`
+passe côté extension et backend. **Prochaine étape : test réel d'une capture courte avec
+la clé Groq**, puis P0.5b (progressivité §4.3). Décisions validées : Groq (gratuit),
+batch puis progressif, budget gratuit, clés cloud côté backend (modèle hybride),
+transcription obligatoire, traduction/assistant optionnels, SQLite pour le backend local.
 
 ### Critères de sortie P0.2/P0.3 — validés le 08/12/2026
 
@@ -164,22 +169,25 @@ Le cycle de vie complet des données est décrit au §5.
 | `src/offscreen.ts` | Capture du flux, restitution audio, `MediaRecorder`, persistance immédiate des segments. |
 | `offscreen.html` | Page invisible du document offscreen (dev + build). |
 | `src/popup/` | Popup : Démarrer / Arrêter + statut. |
-| `src/sidepanel/` | Side panel réel : statut, onglet source, chrono, bouton Arrêter ; futur espace de travail (transcription). |
+| `src/sidepanel/` | Side panel réel : statut, onglet source, chrono, bouton Arrêter, bouton « Ouvrir la transcription ». |
 | `src/content/` | Content script — **désactivé** (le template injectait un bouton flottant ; à réactiver avec l'UI réelle). |
-| `src/lib/segment-store.ts` | Accès IndexedDB (segments + ouverture de la base v2). |
+| `src/app/` | Page plein onglet `app.html` : transcription bilingue, recherche, copie, export, bouton « Transcrire cette session ». |
+| `src/lib/segment-store.ts` | Accès IndexedDB (segments, ouverture base v3, helpers par session). |
 | `src/lib/session-store.ts` | Accès IndexedDB (sessions) : create / finish / interrupted. |
-| `manifest.config.ts` | Manifest MV3 : permissions, service worker, side panel, content script, `commands` (raccourci), `options_page` dev uniquement. |
-| `vite.config.ts` | Vite + CRXJS : entrée `offscreen.html` réservée au build, CORS extension, zip. |
+| `backend/` | Backend local Node/TS : Express, Groq Whisper, SQLite ; clé API uniquement dans `backend/.env`. |
+| `manifest.config.ts` | Manifest MV3 : permissions, `host_permissions` localhost, service worker, side panel, `commands`, `options_page` dev uniquement. |
+| `vite.config.ts` | Vite + CRXJS : entrées `offscreen.html` + `app.html` réservées au build, CORS extension, zip. |
 
 ### 2.4 Stack technique
 
 - Frontend : React 19, TypeScript strict, Vite 7, Tailwind CSS v4, shadcn/ui.
 - Extension : Manifest V3, CRXJS, `chrome.tabCapture`, `chrome.offscreen`,
   `chrome.storage`, `chrome.commands`, `MediaRecorder`, IndexedDB.
-- Backend (à créer) : Node.js + TypeScript, API REST (Express ou équivalent), SQLite
-  d'abord, migration PostgreSQL possible.
+- Backend local (créé en P0.5a) : Node.js 24 + TypeScript, Express 5, API REST, SQLite
+  via `node:sqlite` (`DatabaseSync`, sans dépendance native), migration PostgreSQL possible.
 - IA : fournisseurs interchangeables via adaptateurs (transcription, traduction,
-  assistant, quiz). **Aucune clé API dans l'extension.**
+  assistant, quiz). **Aucune clé API dans l'extension** ; Groq Whisper est appelé par le
+  backend avec la clé de `backend/.env`.
 - Cible matérielle : Windows 64 bits, 8 Go, i3, sans GPU. Aucun modèle IA lourd local.
 
 ### 2.5 Portabilité et cœur métier partagé
@@ -207,12 +215,16 @@ web/mobile web (à adapter pour desktop) ; la capture et l'orchestration restent
 Chrome. La séparation est introduite **progressivement à partir de P0.5**, sans réécriture
 destructive de P0.1–P0.4.
 
-### 2.6 Socle fournisseurs (P0.5.0)
+### 2.6 Socle fournisseurs, services et transcription réelle (P0.5.0 → P0.5a)
 
-Registre de capacités et adaptateurs interchangeables, **sans appel réseau** pour l'instant
-(mocks uniquement).
+Le registre de capacités et les mocks restent disponibles (aucun appel réseau pour les
+tests). La transcription réelle est maintenant branchée sur le backend local et Groq ;
+elle n'est **pas simulée** : sans backend ou sans clé, l'interface affiche une erreur
+explicite et permet de réessayer.
 
-- `src/core/providers/capabilities.ts` : capacités → fournisseurs disponibles.
+- `src/core/providers/capabilities.ts` : capacités → fournisseurs disponibles +
+  `CAPABILITY_REQUIREMENTS` (`isRequired` : transcription requise ; traduction/assistant
+  optionnels).
 - `src/core/providers/definitions.ts` : métadonnées (transport `backend`/`direct`, clé requise).
 - `src/core/providers/provider-config.ts` : fournisseur actif, URL locale, refus des clés
   cloud (modèle hybride : clés côté backend).
@@ -220,12 +232,89 @@ Registre de capacités et adaptateurs interchangeables, **sans appel réseau** p
 - `src/core/providers/registry.ts` : fabriques typées + contrôle de cohérence.
 - `src/core/providers/mocks/*` : fournisseurs factices (délai 1 s, texte explicite).
 - `src/core/ports/provider-config-store.ts` : port de stockage (aucun `chrome.*`).
-- `src/platform/chrome/provider-config-store.ts` : `chrome.storage.local` (non-secret + URL).
+- `src/platform/chrome/provider-config-store.ts` : `chrome.storage.local` (non-secret + URL +
+  indicateur `configured_<provider>`).
 - `src/platform/memory/provider-config-store.ts` : mémoire (tests, desktop).
+- `src/core/services/translation.ts` : traduction **LLM prioritaire** (prompt
+  « Traduis le texte suivant en français en gardant le sens technique exact. »), puis
+  traducteur dédié ; sinon message d'invitation.
+- `src/core/services/assistant.ts` : assistant LLM ; invitation si non configuré.
+- `src/core/services/messages.ts` : messages d'invitation (aucune erreur rouge).
+- `src/core/export/transcript-export.ts` : texte, PDF (`jsPDF`), Word (`docx`) et nom de
+  fichier ; génération côté client.
+- `src/platform/web/clipboard.ts` / `download.ts` : copie et téléchargement navigateur.
+- `src/core/domain/transcript.ts` : `BilingualTranscript` / `BilingualSegment` (original +
+  traduction alignés).
+- `src/core/ports/transcript-store.ts` + `src/platform/chrome/transcript-store.ts` :
+  transcriptions dans IndexedDB `transcripts` (base v3, stores existants préservés).
+- `src/core/ports/transcription-gateway.ts` : port `TranscriptionGateway` (aucun `fetch`
+  dans le cœur métier).
+- `src/core/services/transcription.ts` : cas d'usage `transcribeSession` — appelle la
+  passerelle, mappe le résultat en `BilingualTranscript` (traduction `null`) et sauvegarde.
+- `src/platform/web/backend-transcription-gateway.ts` : adaptateur `fetch` vers le backend
+  local, validation de la réponse, timeouts et messages d'erreur.
+- `src/core/domain/language.ts` : normalisation des langues (`en`/`english` → `Anglais`,
+  code `EN`, etc.).
+- `src/core/config/backend.ts` : URL par défaut `http://127.0.0.1:3001`.
+- `src/lib/segment-store.ts` : `getSegmentsBySession` / `deleteSegmentsBySession` pour
+  concaténer ou supprimer l'audio d'une session.
+- `src/app/` : page plein onglet `app.html` (React, CSS et polices du design) — écran
+  transcription deux colonnes, recherche, copie, menu Exporter, thème clair/sombre,
+  bouton « Transcrire cette session », états en cours/erreur, suppression manuelle de
+  l'audio et aperçu de démonstration clairement étiqueté.
+- `src/lib/session-store.ts` : `getLatestSession()` pour retrouver la dernière session.
+- Side panel : bouton « Ouvrir la transcription » (production) vers `app.html`.
 
 Défauts : transcription `groq`, traduction `deepl`, assistant `openai`. Les fournisseurs
 cloud passent par le backend (clés serveur) ; seuls les fournisseurs locaux stockent une URL
-(`url_ollama`, `url_local_whisper`, `url_libretranslate`).
+(`url_ollama`, `url_local_whisper`, `url_libretranslate`). L'extension ne conserve qu'un
+indicateur « configuré / manquant », jamais de clé cloud.
+
+### 2.7 Backend local P0.5a (Groq + SQLite)
+
+Le backend vit dans `backend/` et n'est **pas** inclus dans l'extension. Il tourne en local
+sur `127.0.0.1:3001` et garde la clé Groq dans `backend/.env` (fichier ignoré par Git).
+
+Commandes :
+
+```bash
+cd backend
+npm install
+npm run typecheck
+npm run build
+npm run dev          # ou : npm run build && npm start
+```
+
+Variables de `backend/.env` : `PORT`, `HOST`, `GROQ_API_KEY`, `GROQ_WHISPER_MODEL`
+(`whisper-large-v3-turbo` par défaut), `GROQ_TIMEOUT_MS`, `DATABASE_PATH`
+(`./data/app.db`), `MAX_AUDIO_MB` (24). Le fichier modèle est `backend/.env.example` ;
+ne jamais committer `.env`.
+
+Endpoints implémentés :
+
+| Méthode | Endpoint | Entrée | Sortie |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | — | `{ ok, database }` |
+| `GET` | `/api/providers/status` | — | Statut Groq (clé configurée ou non), traduction/assistant non branchés |
+| `POST` | `/api/transcribe` | Corps brut `audio/*` + query `sessionId`, `title`, `sourceUrl`, `startedAt`, `endedAt`, `language` | `{ sessionId, text, language, segments }` + persistance SQLite |
+| `GET` | `/api/transcripts/:sessionId` | — | Transcription et segments persistés, ou 404 |
+
+Fonctionnement P0.5a : l'extension concatène les blobs WebM de la session, vérifie la
+limite de 24 Mo, envoie le corps brut au backend, Groq renvoie `text` + `segments` avec
+horodatages, puis le backend écrit dans SQLite (`sessions`, `transcripts`,
+`transcript_segments`) et l'extension écrit dans IndexedDB (`transcripts`). L'audio local
+n'est **pas** supprimé automatiquement : un bouton « Supprimer l'audio local » est proposé
+après vérification.
+
+Sécurité : clé uniquement côté backend, aucune clé dans l'extension ; CORS local pour le
+MVP ; `host_permissions` limitées à `http://127.0.0.1:3001/*` et
+`http://localhost:3001/*` ; pas d'authentification tant que le backend reste local. Les
+erreurs (backend arrêté, clé absente, quota Groq, audio trop gros) sont affichées dans la
+page avec possibilité de réessayer.
+
+Limites P0.5a : traitement **batch** après l'arrêt, pas encore de progression par segment
+(P0.5b) ; traduction réelle non branchée (`/api/providers/status` renvoie
+`translation.configured = false`) ; pas de détection de silence.
 
 ---
 
@@ -279,7 +368,8 @@ ressources.
 | **Fermeture de l'onglet source** | Arrêt propre du `MediaRecorder`, finalisation et persistance du segment en cours, puis notification à l'utilisateur : « capture arrêtée car l'onglet a été fermé ». Badge éteint, état réinitialisé. |
 | **Révocation des permissions** | Message d'erreur clair dans le side panel et le popup, sans échec silencieux. Indiquer comment réactiver la permission, réinitialiser l'état et éteindre le badge. |
 | **Erreur « active stream »** | Déjà gérée : arrêt du flux résiduel, court délai, nouvelle tentative. |
-| **Coupure réseau (futur backend)** | Aucune corruption locale ; segments non traités identifiables ; reprise possible. |
+| **Coupure réseau / backend arrêté** | Message explicite dans la page (« Backend injoignable… »), audio local conservé, bouton « Réessayer ». Aucune corruption locale. |
+| **Quota Groq / audio trop gros** | Erreur 429 ou 413 affichée clairement ; aucun faux succès ; audio conservé pour réessayer ou réduire la durée. |
 | **Quota de stockage atteint** | Erreur explicite, pas de perte silencieuse ; proposer de libérer de l'espace. |
 | **Redémarrage de Chrome** | Les sessions et segments déjà écrits restent disponibles (validé en P0.4 ; sessions `interrupted`). |
 
@@ -290,9 +380,11 @@ ressources.
 **Conservation par défaut :** les segments audio restent dans IndexedDB **jusqu'à ce que
 la transcription soit terminée et validée par l'utilisateur**.
 
-**Après transcription :** les segments audio sont **automatiquement supprimés**
-d'IndexedDB pour libérer de l'espace. Seul le texte est conservé (transcription originale
-+ traduction).
+**Après transcription (P0.5a) :** les segments audio sont **conservés** dans IndexedDB
+jusqu'à ce que l'utilisateur clique sur « Supprimer l'audio local », après vérification du
+texte. Seul le texte reste alors conservé (transcription originale ; traduction à venir).
+La suppression automatique et l'option de téléchargement préalable de l'audio `.webm`
+restent à implémenter.
 
 **Option utilisateur :** un réglage dans les paramètres permet de **télécharger l'audio
 original** (`.webm`) sur le disque avant sa suppression. Cela respecte la promesse
@@ -306,7 +398,7 @@ explicites de l'utilisateur.
 
 ```text
 enregistrement → segments sauvegardés → traitement (transcription/traduction)
-→ transcrit → validé par l'utilisateur → audio supprimé (ou téléchargé)
+→ transcrit → validé par l'utilisateur → audio supprimé manuellement (P0.5a)
 → session archivée → suppression manuelle possible à tout moment
 ```
 
@@ -314,23 +406,28 @@ La suppression doit couvrir les blobs **et** les métadonnées associées.
 
 ---
 
-## 6. Architecture backend (anticipation)
+## 6. Architecture backend (P0.5a implémenté, extensions prévues)
 
-Endpoints prévus (à valider avec le futur backend) :
+Implémenté dans `backend/` (voir §2.7) :
 
 | Méthode | Endpoint | Entrée | Sortie |
 | --- | --- | --- | --- |
-| `POST` | `/api/transcribe` | Un segment audio (+ langue source optionnelle) | Texte transcrit, langue détectée, horodatages |
-| `POST` | `/api/translate` | Un texte ou des segments alignés (+ langue cible) | Traduction FR, alignement conservé |
-| `POST` | `/api/chat` | Question + chunks RAG pertinents | Réponse IA ancrée dans la formation |
+| `GET` | `/api/health` | — | État du serveur et de SQLite |
+| `GET` | `/api/providers/status` | — | `transcription` configurée ou non ; traduction/assistant non branchés |
+| `POST` | `/api/transcribe` | Audio complet de la session (corps brut) + métadonnées query | Texte, langue détectée, segments horodatés ; persistance SQLite |
+| `GET` | `/api/transcripts/:sessionId` | — | Transcription persistée et segments |
+
+Prévu ensuite : `POST /api/translate`, `POST /api/chat`, puis la progressivité P0.5b.
 
 Règles :
 
-- Validation stricte des fichiers audio (type, taille, durée).
+- Validation stricte des fichiers audio (type, taille, durée) ; limite 24 Mo en P0.5a.
 - Traitement ordonné des segments, sans doublon.
 - Adaptateurs interchangeables pour chaque fournisseur.
 - Clés API **uniquement** côté backend, via variables d'environnement.
 - Erreurs de quota et limites de service affichées.
+- SQLite (`sessions`, `transcripts`, `transcript_segments`) avec WAL et clés étrangères ;
+  migration PostgreSQL possible plus tard.
 
 **Authentification :** pour le MVP, pas d'authentification — l'extension fonctionne en
 local. JWT sera introduit **uniquement** quand le backend sera déployé et que les clés
@@ -360,10 +457,11 @@ avec horodatages.
 Une fois la capture arrêtée, l'interface doit afficher un état clair de **« Traitement en
 cours »** (transcription et traduction) avant l'affichage du résultat final :
 
-- statut global et progression (% ou segments traités / total) ;
-- états par segment : en attente, en cours, terminé, échec ;
-- erreurs explicites et possibilité de réessayer ;
-- aucun faux succès : ne jamais afficher un résultat tant qu'il n'existe pas réellement.
+- P0.5a : spinner « Transcription en cours… », nom de la session, consigne de garder
+  l'onglet ouvert ; erreur explicite et bouton « Réessayer » ; aucun faux succès.
+- P0.5b : progression (% ou segments traités / total) et états par segment (en attente,
+  en cours, terminé, échec). Non implémenté pour l'instant.
+- La traduction réelle n'est pas encore branchée ; l'invitation LLM reste affichée.
 
 ---
 
@@ -378,7 +476,8 @@ validation des P0**.
 - Fournir des états honnêtes : chargement, vide, erreur, succès.
 - Les boutons doivent avoir de vraies actions ; la navigation doit fonctionner.
 
-État actuel : le side panel et le content script sont encore des templates.
+État actuel : le side panel, la page transcription et la transcription Groq réelle sont
+branchés ; le content script reste un template. L'écran est fidèle à la maquette validée.
 
 ---
 
@@ -388,21 +487,39 @@ validation des P0**.
   (`npm run dev`). **Solution retenue :** `options_page: 'offscreen.html'` **en mode
   serve uniquement** (`manifest.config.ts`) + entrée `offscreen.html` réservée au build
   (`vite.config.ts`). Relancer `npm run dev` après toute modification de ces deux fichiers.
-- **Blocs WebM partagés** : les segments `timeslice` partagent l'en-tête WebM. Ils sont
-  contigus et sans perte, mais un bloc isolé n'est pas toujours décodable seul. La
-  transcription devra traiter la session complète (concaténation) ou une stratégie de
-  segments autonomes sera choisie et documentée.
+- **Blocs WebM partagés** : les segments `timeslice` partagent l'en-tête WebM. P0.5a
+  concatène donc la session complète avant l'envoi ; les segments restent contigus et sans
+  perte. Une stratégie de segments autonomes ou de streaming est prévue en P0.5b.
 - **Content script** : désactivé (aucune injection tant que l'UI réelle n'est pas prête).
-- **Backend absent** : aucun appel réseau réel pour l'instant ; transcription et
-  traduction non branchées. Plan P0.5 préparé, en attente de validation (fournisseur,
-  coût, progressivité).
+- **Backend local** : transcription réelle branchée sur Groq via `backend/` ; limite de
+  **24 Mo par session** en batch. Au-delà, message explicite et découpe progressive à faire
+  en P0.5b. Le backend doit être démarré (`cd backend; npm run dev`) avant de cliquer sur
+  « Transcrire ». Test Groq réel encore à effectuer.
+- **Traduction réelle non branchée** : la page affiche l'invitation LLM ; le statut
+  `/api/providers/status` renvoie `translation.configured = false`. P0.5b/P0.6.
+- **Audio local conservé** : P0.5a ne supprime pas automatiquement l'audio après
+  transcription ; l'utilisateur clique sur « Supprimer l'audio local » après vérification.
+  L'option de téléchargement `.webm` et l'automatisation restent à faire.
+- **Backend local uniquement** : pas d'authentification, CORS local, `node:sqlite`
+  (Node >= 22.5, API expérimentale) ; la migration PostgreSQL et le déploiement sécurisé
+  restent à prévoir.
 - **Une seule capture active par onglet** (contrainte Chrome) ; `getMediaStreamId` doit
   suivre un geste utilisateur.
 - **Couplage Chrome actuel** : la capture (`background.ts`, `offscreen.ts`) et une partie
   de l'orchestration sont spécifiques à Chrome. Ces modules devront être isolés derrière
   des adaptateurs pour la réutilisation desktop / mobile web (§2.5) ; le cœur métier et
   l'UI restent portables.
-- **Pas encore de sessions/bibliothèque/export** : les segments sont stockés bruts.
+- **Pas encore de bibliothèque** : les transcriptions sont stockées, mais il n'existe pas
+  encore d'écran de liste/recherche globale (P1).
+- **Aperçu de démonstration** : la page `app.html` affiche encore les données de la
+  maquette avec un badge « Aperçu de démonstration » **uniquement** lorsqu'aucune session
+  réelle n'existe (ou via le bouton dédié). Une transcription Groq réelle n'a jamais ce
+  badge et n'est jamais présentée comme une démo.
+- **Page `app.html` générée au build** : CRXJS ne produit pas cette page en `npm run dev`
+  (même contrainte que `offscreen.html`). Valider et ouvrir la page depuis le build de
+  production (`npm run build`, puis side panel → « Ouvrir la transcription »).
+- **Bundle de la page transcription** : `jspdf` + `docx` ajoutent ~184 kB gzip, chargés
+  uniquement sur `app.html` ; le popup et le side panel restent légers.
 - **Détection de silence absente** : `MediaRecorder` produit des blocs même pendant une
   pause vidéo (seul `size > 0` est filtré). La détection RMS (`AnalyserNode`) reste à
   implémenter pour ne pas envoyer de silence à la transcription.
@@ -414,6 +531,37 @@ validation des P0**.
 
 ## 11. Journal des mises à jour
 
+- **09/12/2026 — P0.5a backend Groq + SQLite et extension branchés.** Backend local
+  `backend/` (Express 5, `node:sqlite`, Groq Whisper `whisper-large-v3-turbo`) :
+  `/api/health`, `/api/providers/status`, `/api/transcribe` (corps audio brut, limite
+  24 Mo), `/api/transcripts/:sessionId` ; tables `sessions`, `transcripts`,
+  `transcript_segments`. Côté extension : port `TranscriptionGateway`, service
+  `transcribeSession`, adaptateur `fetch` backend, normalisation des langues, bouton
+  « Transcrire cette session », états en cours/erreur avec « Réessayer », suppression
+  manuelle de l'audio, `host_permissions` localhost. `npm run typecheck` et
+  `npm run build` OK côté backend ; `npm run build` OK côté extension ; `/api/health`,
+  `/api/providers/status`, CORS preflight et les erreurs 400/404 testées sans appel Groq.
+  Test d'intégration backend avec un **faux serveur Groq local** : `/api/transcribe` →
+  SQLite → `GET /api/transcripts/:sessionId`, 2 segments persistés, OK (aucun quota
+  consommé). Test du service/adaptateur frontend avec `fetch` simulé : langue `english`
+  → `Anglais`, traduction `null`, transcript sauvegardé, OK. **Test réel d'une capture
+  courte avec Groq encore à faire** (consomme le quota utilisateur).
+- **08/12/2026 — P0.5.1 écran transcription et export branché.** Page plein onglet
+  `app.html` (React + CSS/polices du design), écran deux colonnes original/traduction,
+  recherche, copie par segment, menu Exporter (Copier / PDF / Word / TXT), thème
+  clair/sombre, badge « Aperçu de démonstration » tant que la transcription réelle
+  (P0.5a) n'est pas produite. `BilingualTranscript`, store IndexedDB `transcripts`
+  (base v3, stores existants préservés), `getLatestSession`, bouton « Ouvrir la
+  transcription » dans le side panel. `npm run build` OK ; page, recherche, copie et
+  exports PDF/Word/TXT **validés en Chrome**.
+- **08/12/2026 — P0.5.1 clés optionnelles, LLM-first et export (logique).** `isRequired` :
+  transcription requise, traduction/assistant optionnels (`CAPABILITY_REQUIREMENTS`).
+  `ProviderConfigStore.isProviderConfigured` + indicateur `configured_<provider>`.
+  Services `translateText` (LLM prioritaire, puis traducteur dédié, sinon invitation) et
+  `askAssistant` ; messages d'invitation centralisés. Export côté client :
+  `toPlainText`, `toPdfBlob` (`jsPDF`), `toDocxBlob` (`docx`), nom de fichier, helpers
+  copier/télécharger. `npm run build` OK ; non testé à l'exécution à ce stade.
+  Documentation mise à jour (CAHIERS, AGENTS).
 - **08/12/2026 — P0.5.0 socle fournisseurs (mocks).** Registre de capacités, définitions,
   interfaces typées, registre de fabriques, `getProvider(capability)`, configuration via
   port `ProviderConfigStore`, adaptateurs Chrome (`chrome.storage.local`, non-secret + URL)
@@ -464,7 +612,7 @@ validation des P0**.
 
 ---
 
-## 12. Plan P0.5 — Transcription réelle (validé)
+## 12. Plan P0.5 — Transcription, écran et export (validé)
 
 Décisions validées (08/12/2026) :
 
@@ -473,11 +621,22 @@ Décisions validées (08/12/2026) :
   arrêt), puis **P0.5b** progressif (segments autonomes ou streaming) pour satisfaire §4.3.
 - **Budget** : gratuit uniquement ; aucune API payante sans validation.
 - **Clés** : modèle hybride — cloud côté backend ; local (Ollama, whisper.cpp,
-  LibreTranslate) via URL locale, sans clé.
-- **Persistance backend** : à trancher au démarrage de P0.5a (SQLite prévue par le cahier).
+  LibreTranslate) via URL locale, sans clé. Transcription obligatoire ; traduction et
+  assistant optionnels. LLM prioritaire pour la traduction ; DeepL secondaire.
+- **Export** : Copier / PDF / Word (.docx) côté client (`jspdf` + `docx`), branché dans la
+  page `app.html` ; **testé et validé en Chrome** (PDF, Word et TXT lisibles).
+- **Écran transcription** : page plein onglet `app.html` (deux colonnes
+  original/traduction, recherche, copie, export, invitations), validée en Chrome ; bouton
+  « Transcrire cette session » pour les transcriptions réelles ; l'aperçu de démonstration
+  reste étiqueté et n'est affiché que sans session réelle.
+- **Persistance backend** : **SQLite** via `node:sqlite` (`DatabaseSync`), tables
+  `sessions`, `transcripts`, `transcript_segments` ; base `backend/data/app.db`. Aligné sur
+  le cahier (SQLite d'abord, migration PostgreSQL possible).
+- **P0.5a** : branché (backend + extension). Reste le **test réel Groq** sur une capture
+  courte, puis P0.5b (progressivité).
 
 Critère de sortie P0.5 : Test 3 du cahier — voix anglaise transcrite, texte progressif,
-segments ni perdus ni dupliqués.
+segments ni perdus ni dupliqués ; Test 9 — invitations claires et export lisible.
 
 ### Maintenance de ce document
 

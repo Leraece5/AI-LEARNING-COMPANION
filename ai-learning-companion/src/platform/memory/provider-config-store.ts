@@ -4,6 +4,7 @@ import type { Capability, ProviderId } from '@/core/providers/capabilities'
 export class MemoryProviderConfigStore implements ProviderConfigStore {
   private readonly activeProviders = new Map<Capability, ProviderId>()
   private readonly localEndpoints = new Map<ProviderId, string>()
+  private readonly configuredProviders = new Set<ProviderId>()
 
   async getActiveProviderId(
     capability: Capability
@@ -28,5 +29,23 @@ export class MemoryProviderConfigStore implements ProviderConfigStore {
 
   async clearLocalEndpoint(providerId: ProviderId): Promise<void> {
     this.localEndpoints.delete(providerId)
+  }
+
+  async isProviderConfigured(providerId: ProviderId): Promise<boolean> {
+    return (
+      this.configuredProviders.has(providerId) ||
+      this.localEndpoints.has(providerId)
+    )
+  }
+
+  async setProviderConfigured(
+    providerId: ProviderId,
+    configured: boolean
+  ): Promise<void> {
+    if (configured) {
+      this.configuredProviders.add(providerId)
+    } else {
+      this.configuredProviders.delete(providerId)
+    }
   }
 }

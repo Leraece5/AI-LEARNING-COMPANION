@@ -43,6 +43,18 @@ export async function getSession(
   )
 }
 
+export async function getLatestSession(): Promise<SessionRecord | undefined> {
+  const db = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(SESSIONS_STORE, 'readonly')
+    const index = transaction.objectStore(SESSIONS_STORE).index('byStartedAt')
+    const request = index.openCursor(null, 'prev')
+    request.onsuccess = () =>
+      resolve(request.result?.value as SessionRecord | undefined)
+    request.onerror = () => reject(request.error)
+  })
+}
+
 export async function finishSession(
   id: string,
   endedAt: number,

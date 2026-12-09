@@ -8,6 +8,7 @@ export interface ProviderBase {
   readonly label: string
   readonly capability: Capability
   readonly requiresApiKey: boolean
+  readonly isRequired: boolean
   readonly transport: ProviderTransport
 }
 

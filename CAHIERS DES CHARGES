@@ -4,7 +4,8 @@
 **Type :** Cahier des charges fonctionnel et technique  
 **Nom du produit :** AI Learning Companion  
 **Plateforme initiale :** Google Chrome  
-**Évolution prévue :** SaaS multiplateforme et application compagnon Windows  
+**Évolution prévue :** SaaS multiplateforme, application compagnon Windows, application desktop (Windows/macOS/Linux) et version web mobile  
+**Modèle économique :** clé de transcription requise ; clés de traduction et d'assistant IA optionnelles (un LLM peut traduire et répondre)  
 **Approche :** Local-first, architecture évolutive  
 **Public cible :** Personnes qui suivent des formations en ligne et souhaitent mieux comprendre, traduire et mémoriser les cours.
 
@@ -39,6 +40,11 @@ Pendant que le formateur parle, l'application :
 4. Traduit le contenu dans la langue choisie.
 5. Affiche progressivement les résultats.
 6. Enregistre le contenu de la session.
+
+La transcription est la fonction de base : sa clé API est obligatoire. La traduction et
+l'assistant IA sont des fonctions optionnelles : elles nécessitent une clé LLM (ou une URL
+locale) et affichent une invitation à configurer si elle est absente, sans bloquer la
+transcription.
 
 Après la formation, l'utilisateur peut consulter son cours, demander des explications à l'IA, générer des résumés et créer des exercices de révision.
 
@@ -77,6 +83,8 @@ Le développement doit respecter les principes suivants :
 - Maîtrise des coûts.
 - Architecture évolutive.
 - Compatibilité avec des ordinateurs modestes.
+- Portabilité : cœur métier indépendant de la plateforme, réutilisable pour une application desktop, une version web mobile et d'autres cibles.
+- Sobriété fonctionnelle : fonction de base toujours disponible, fonctions IA optionnelles.
 
 ---
 
@@ -167,7 +175,9 @@ Fonctionnalités :
 
 Le système doit utiliser un moteur de transcription compatible avec une architecture de type Whisper.
 
-Le fournisseur doit être interchangeable.
+Le fournisseur doit être interchangeable. La clé du fournisseur de transcription est
+**obligatoire** : sans elle, la transcription ne peut pas démarrer (la capture audio reste
+possible).
 
 Important : le traitement doit fonctionner par segments audio suffisamment courts pour éviter d'attendre la fin d'une longue formation.
 
@@ -175,7 +185,8 @@ Les segments doivent être assemblés dans le bon ordre et ne pas produire de do
 
 ## 4.4. Traduction automatique
 
-La traduction doit pouvoir s'effectuer automatiquement pendant la session.
+La traduction est une fonction **optionnelle**. Elle s'appuie en priorité sur un LLM
+(fournisseur d'assistant IA) qui traduit à partir du texte original anglais.
 
 Exigences :
 
@@ -186,6 +197,13 @@ Exigences :
 - Conservation de la transcription originale.
 - Affichage des deux versions.
 - Correspondance entre le texte original et le texte traduit.
+- Priorité au LLM : si une clé LLM est configurée, c'est elle qui traduit
+  (prompt : « Traduis le texte suivant en français en gardant le sens technique exact »).
+- Les fournisseurs de traduction dédiés (DeepL, etc.) sont **secondaires** : utilisés
+  uniquement si aucun LLM n'est configuré.
+- Si aucune clé LLM ni aucun traducteur n'est configuré : afficher une invitation
+  (« Veuillez configurer une clé LLM pour traduire, ou utilisez l'exportation pour traduire
+  le texte ailleurs. »), sans erreur rouge bloquante.
 
 La traduction doit respecter le contexte technique.
 
@@ -210,6 +228,12 @@ L'utilisateur doit pouvoir :
 - Rechercher un mot ou une expression.
 - Consulter un passage à partir de son horodatage.
 - Revenir à un passage précédent.
+- Exporter la transcription (voir §4.8).
+- Voir les invitations (call-to-action) lorsque la traduction ou l'assistant ne sont pas
+  configurés, sans erreur rouge intempestive.
+
+L'écran de transcription reprend la maquette : deux colonnes (original / traduction). Si la
+traduction n'est pas configurée, la colonne affiche l'invitation au lieu de texte.
 
 ## 4.6. Gestion des sessions
 
@@ -255,23 +279,23 @@ La bibliothèque doit être simple, rapide et facile à utiliser.
 
 ## 4.8. Exportation
 
-L'utilisateur doit pouvoir exporter ses contenus.
+L'écran de transcription propose un bouton **Exporter** avec trois options :
 
-Formats prioritaires :
+1. **Copier le texte** (presse-papiers).
+2. **Télécharger en PDF**.
+3. **Télécharger en Word (.docx)**.
 
-- TXT.
-- PDF.
+Contraintes :
 
-Le document exporté doit pouvoir contenir :
+- Génération **côté client**, sans backend, via des bibliothèques légères (`jspdf`, `docx`).
+- Le document exporté contient : titre du cours, date, texte original, traduction (si
+  disponible), horodatages et paragraphes organisés.
+- Les exports doivent être lisibles et adaptés à la révision.
+- La maquette Open Design propose aussi TXT/SRT/Markdown ; ces formats restent optionnels
+  et ne remplacent pas les trois options requises ci-dessus.
 
-- Le titre du cours.
-- La date de formation.
-- Le texte original.
-- La traduction.
-- Les horodatages.
-- Les paragraphes bien organisés.
-
-Les exports doivent être lisibles et adaptés à la révision.
+Cas sans traduction : l'export fonctionne avec le texte original seul ; l'utilisateur peut
+traduire ailleurs (invitation affichée dans l'interface).
 
 ---
 
@@ -305,6 +329,9 @@ L'utilisateur peut poser des questions telles que :
 - Explique-moi comme à un débutant.
 - Fais-moi un résumé de cette partie.
 - Quels sont les points les plus importants ?
+
+Si aucune clé LLM n'est configurée : afficher « Configurez un LLM pour discuter avec votre
+formation. » (invitation, pas d'erreur rouge).
 
 L'assistant doit utiliser prioritairement le contenu de la formation comme contexte.
 
@@ -424,6 +451,19 @@ Permettre de configurer :
 - Préférences de stockage.
 - Confidentialité.
 - Paramètres d'exportation.
+- **Fournisseurs** (section à ajouter, absente de la maquette) : fournisseur actif par
+  capacité, clé API (transcription obligatoire ; traduction/assistant optionnelles) ou URL
+  locale, et indicateur « configuré / manquant ».
+
+## 6.3. Fidélité à la maquette et ajouts
+
+- Source visuelle : `AI-Learning-Companion-Interface (1).zip` (design system `#6040E8`,
+  Tailwind, shadcn/ui).
+- La maquette ne contient pas de section « Fournisseurs » dans Paramètres : elle sera
+  ajoutée en respectant le design system.
+- La maquette propose un menu d'export TXT/SRT/Markdown ; les trois options requises
+  (Copier / PDF / Word) sont ajoutées au même emplacement, sans casser le style.
+- Les états d'invitation (LLM manquant) utilisent des call-to-action, sans erreur rouge.
 
 ---
 
@@ -522,7 +562,49 @@ Prévoir des interfaces distinctes pour :
 - Assistant conversationnel.
 - Génération de quiz.
 
+Chaque capacité possède un indicateur `isRequired` :
+
+- `TRANSCRIPTION` : `true` (clé obligatoire).
+- `TRANSLATION` : `false` (clé optionnelle).
+- `AI_ASSISTANT` : `false` (clé optionnelle).
+
+Un même fournisseur LLM peut servir à la fois l'assistant et la traduction. La traduction
+utilise le LLM en priorité ; les traducteurs dédiés (DeepL) sont secondaires.
+
 Les clés API doivent être conservées côté backend et ne jamais être intégrées directement dans le code de l'extension.
+
+## 7.7. Portabilité et cœur métier partagé
+
+Le code doit être organisé pour permettre la réutilisation future sur d'autres plateformes
+(application desktop, version web mobile, application compagnon Windows) sans réécrire la
+logique métier.
+
+Séparation obligatoire :
+
+- **Cœur métier (`core`)** : types du domaine (session, segment, transcription,
+  traduction), cas d'usage (cycle de vie d'une session, assemblage audio, orchestration de
+  la transcription) et client API. Aucune dépendance à Chrome, au DOM ou à un stockage
+  particulier.
+- **Adaptateurs de plateforme (`platform`)** : capture audio, stockage, messagerie,
+  notifications. Chaque cible fournit son implémentation (Chrome `tabCapture` + IndexedDB,
+  desktop avec capture système + SQLite/fichiers, web mobile avec upload + stockage
+  navigateur).
+- **Interface partagée** : composants React et design system ; les surfaces propres à
+  Chrome (popup, side panel, service worker, document offscreen) restent dans une couche
+  dédiée.
+
+Règles :
+
+- La logique métier ne doit pas appeler directement `chrome.*`, `indexedDB` ou `fetch`
+  sans passer par une interface et un adaptateur.
+- Les données ne doivent pas être mélangées : types du domaine, accès au stockage et
+  présentation restent dans des modules distincts.
+- Les modules réutilisables ne doivent pas importer de code spécifique à une plateforme.
+- Toute nouvelle fonctionnalité doit être placée dans le cœur métier lorsqu'elle est
+  indépendante de la plateforme.
+
+L'existant (P0.1–P0.4) reste fonctionnel ; la séparation est introduite progressivement à
+partir de P0.5, sans réécriture destructive.
 
 ---
 
@@ -539,6 +621,10 @@ Principes :
 - Permettre de désactiver la traduction automatique.
 - Permettre de lancer les résumés uniquement à la demande.
 - Afficher les erreurs de quota et les limites de service.
+
+La clé de transcription est requise ; les fonctions de traduction et d'assistant sont
+optionnelles et ne doivent pas être facturées si l'utilisateur ne les active pas. Ne jamais
+déclencher un appel LLM (traduction/assistant) sans configuration explicite.
 
 Aucune API payante ne doit être activée sans configuration et validation explicites de l'utilisateur.
 
@@ -564,6 +650,11 @@ Obligations :
 
 L'application ne doit pas capturer le son ou les contenus d'autres onglets sans autorisation.
 
+- Les clés cloud restent côté backend ; l'extension ne conserve que des paramètres non
+  secrets (fournisseur actif, URL locale, état « configuré »).
+- La saisie de clés dans Paramètres > Fournisseurs les transmet au backend et ne les
+  persiste pas en clair dans l'extension.
+
 Les données des utilisateurs ne doivent pas être utilisées pour entraîner des modèles sans consentement explicite.
 
 ---
@@ -586,6 +677,8 @@ Exigences :
 - Chargement progressif des contenus.
 - Gestion des longues formations.
 - Pas de blocage de l'interface pendant le traitement.
+- Cœur métier et interface partagés, indépendants de la plateforme (cf. §7.7).
+- L'export PDF/DOCX est généré côté client ; aucune dépendance backend pour l'export.
 
 Navigateurs prioritaires :
 
@@ -602,10 +695,10 @@ Priorités :
 
 1. Extension Chrome.
 2. Capture audio.
-3. Transcription.
-4. Traduction.
+3. Transcription (clé obligatoire).
+4. Traduction (LLM optionnel ; DeepL secondaire).
 5. Sauvegarde locale.
-6. Export TXT et PDF.
+6. Export (copie, PDF, Word) côté client.
 
 Objectif : disposer d'un outil réellement utilisable pour suivre ses propres formations.
 
@@ -620,11 +713,13 @@ Ajouter :
 - Fiches de révision.
 - Recherche dans les cours.
 
-## Version 3 — Compagnon Windows
+## Version 3 — Application desktop
 
-Développer une application complémentaire capable de capturer le son système Windows avec autorisation.
+Développer une application complémentaire (Windows en premier, puis macOS et Linux)
+capable de capturer le son système avec autorisation.
 
-Elle devra communiquer avec l'extension et le backend.
+Elle devra communiquer avec l'extension et le backend, en réutilisant le cœur métier et
+l'interface partagée (cf. §7.7).
 
 Objectif : permettre de suivre des formations depuis des applications externes au navigateur.
 
@@ -642,6 +737,8 @@ Ajouter :
 - Paiements.
 - Gestion administrative.
 - Protection contre les abus.
+- Version web mobile accessible depuis un navigateur.
+- Gestion des clés et des quotas par utilisateur (transcription requise, LLM optionnel).
 
 ---
 
@@ -697,6 +794,13 @@ Les tests suivants sont obligatoires.
 - Les longues sessions ne provoquent pas de blocage.
 - La mémoire utilisée reste raisonnable.
 
+### Test 9 : Exportation et fonctions optionnelles
+
+- Sans clé LLM : la traduction et l'assistant affichent une invitation claire (pas d'erreur rouge).
+- Avec clé LLM : la traduction EN→FR est produite par le LLM, sans DeepL.
+- Le bouton Exporter propose Copier / PDF / Word (.docx) et les fichiers sont lisibles.
+- L'export fonctionne avec le texte original seul si la traduction est absente.
+
 Tous les tests doivent être documentés.
 
 ---
@@ -737,13 +841,14 @@ L'ordre de priorité doit être respecté.
 **P0 — Indispensable**
 - Extension Chrome.
 - Capture audio réelle.
-- Transcription réelle.
-- Traduction réelle.
+- Transcription réelle (clé obligatoire).
+- Traduction (LLM optionnel ; LLM prioritaire, DeepL secondaire).
 - Sauvegarde locale.
+- Export de la transcription (copier / PDF / Word) — ré-orientation validée : l'export fait
+  partie de l'écran de transcription.
 
 **P1 — Important**
 - Bibliothèque.
-- Export TXT/PDF.
 - Recherche.
 - Gestion des sessions.
 

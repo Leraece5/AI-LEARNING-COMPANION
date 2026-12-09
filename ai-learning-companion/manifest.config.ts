@@ -27,6 +27,10 @@ export default defineManifest(({ command }) => ({
     'activeTab',
     'storage',
   ],
+  host_permissions: [
+    'http://127.0.0.1:3001/*',
+    'http://localhost:3001/*',
+  ],
   commands: {
     'stop-capture': {
       suggested_key: { default: 'Alt+Shift+S' },

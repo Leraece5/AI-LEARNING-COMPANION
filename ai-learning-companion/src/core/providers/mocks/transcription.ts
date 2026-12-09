@@ -1,5 +1,8 @@
 import type { TranscriptionResult } from '@/core/domain/transcript'
-import type { ProviderId } from '@/core/providers/capabilities'
+import {
+  isCapabilityRequired,
+  type ProviderId,
+} from '@/core/providers/capabilities'
 import {
   PROVIDER_DEFINITIONS,
   type ProviderTransport,
@@ -22,6 +25,10 @@ abstract class MockTranscriptionProvider implements TranscriptionProvider {
 
   get name(): string {
     return this.id
+  }
+
+  get isRequired(): boolean {
+    return isCapabilityRequired(this.capability)
   }
 
   async transcribe(

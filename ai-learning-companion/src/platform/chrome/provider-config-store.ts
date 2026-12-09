@@ -11,6 +11,10 @@ function localEndpointKey(providerId: ProviderId): string {
   return `url_${providerId}`
 }
 
+function configuredKey(providerId: ProviderId): string {
+  return `configured_${providerId}`
+}
+
 export class ChromeProviderConfigStore implements ProviderConfigStore {
   async getActiveProviderId(
     capability: Capability
@@ -43,6 +47,29 @@ export class ChromeProviderConfigStore implements ProviderConfigStore {
 
   async clearLocalEndpoint(providerId: ProviderId): Promise<void> {
     await chrome.storage.local.remove(localEndpointKey(providerId))
+  }
+
+  async isProviderConfigured(providerId: ProviderId): Promise<boolean> {
+    const endpoint = await this.getLocalEndpoint(providerId)
+    if (endpoint) {
+      return true
+    }
+
+    const key = configuredKey(providerId)
+    const stored = await chrome.storage.local.get(key)
+    return stored[key] === true
+  }
+
+  async setProviderConfigured(
+    providerId: ProviderId,
+    configured: boolean
+  ): Promise<void> {
+    const key = configuredKey(providerId)
+    if (configured) {
+      await chrome.storage.local.set({ [key]: true })
+    } else {
+      await chrome.storage.local.remove(key)
+    }
   }
 }
 

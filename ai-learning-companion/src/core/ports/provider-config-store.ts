@@ -9,4 +9,9 @@ export interface ProviderConfigStore {
   getLocalEndpoint(providerId: ProviderId): Promise<string | null>
   setLocalEndpoint(providerId: ProviderId, url: string): Promise<void>
   clearLocalEndpoint(providerId: ProviderId): Promise<void>
+  isProviderConfigured(providerId: ProviderId): Promise<boolean>
+  setProviderConfigured(
+    providerId: ProviderId,
+    configured: boolean
+  ): Promise<void>
 }

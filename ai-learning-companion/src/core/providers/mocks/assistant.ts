@@ -1,4 +1,7 @@
-import type { ProviderId } from '@/core/providers/capabilities'
+import {
+  isCapabilityRequired,
+  type ProviderId,
+} from '@/core/providers/capabilities'
 import {
   PROVIDER_DEFINITIONS,
   type ProviderTransport,
@@ -21,6 +24,10 @@ abstract class MockAssistantProvider implements AIAssistantProvider {
 
   get name(): string {
     return this.id
+  }
+
+  get isRequired(): boolean {
+    return isCapabilityRequired(this.capability)
   }
 
   async ask(prompt: string, context: string): Promise<string> {

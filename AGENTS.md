@@ -35,19 +35,41 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 - `chrome.storage` / IndexedDB pour le stockage local.
 - Side panel et content scripts.
 
-### Backend (à créer, cf. §7.3 du cahier)
-- Node.js + TypeScript.
-- Express ou framework équivalent, API REST.
+### Backend (local P0.5a créé, cf. §7.3 du cahier)
+- Node.js + TypeScript (`backend/`, Node >= 22.5).
+- Express 5, API REST.
 - WebSocket si nécessaire.
+- Groq Whisper via le backend, clé `GROQ_API_KEY` uniquement dans `backend/.env`.
 
 ### Base de données
 - SQLite d'abord (stockage des sessions, formations, segments, traductions, résumés, quiz, paramètres).
+- P0.5a : `node:sqlite` (`DatabaseSync`), tables `sessions`, `transcripts`, `transcript_segments`.
 - Architecture permettant la migration vers PostgreSQL (SaaS).
 
 ### Intelligence artificielle
 - Transcription type Whisper, **fournisseur interchangeable**.
 - Couche d'abstraction séparée pour : transcription, traduction, résumé, assistant, quiz.
 - Aucune clé API dans l'extension : **clés côté backend uniquement**.
+- Modèle hybride : clés cloud côté backend ; fournisseurs locaux (Ollama, whisper.cpp,
+  LibreTranslate) via URL locale, sans clé.
+- P0.5.0 : registre de capacités dans `src/core/providers/` ; aucune dépendance Chrome.
+- `isRequired` : `TRANSCRIPTION` `true` (clé obligatoire) ; `TRANSLATION` et
+  `AI_ASSISTANT` `false` (fonctions optionnelles).
+- LLM prioritaire : si un LLM est configuré, il traduit (EN→FR) et répond à l'assistant ;
+  les traducteurs dédiés (DeepL, etc.) sont secondaires.
+- P0.5.1 : `src/core/services/` (traduction LLM-first, assistant, messages d'invitation)
+  et `src/core/export/` (copier / PDF / Word côté client, `jspdf` + `docx`).
+- P0.5a : `src/core/ports/transcription-gateway.ts`, `src/core/services/transcription.ts`,
+  `src/platform/web/backend-transcription-gateway.ts` ; le cœur ne fait pas de `fetch`.
+
+### Architecture portable (cible)
+- Objectif : réutiliser la logique métier et l'UI sur une application desktop, une version
+  web mobile et d'autres cibles.
+- `core/` : types du domaine, cas d'usage, client API. Aucune dépendance à Chrome, au DOM
+  ou à un stockage particulier.
+- `platform/` : adaptateurs par cible (capture, stockage, messagerie, notifications).
+- UI partagée : composants React ; les surfaces Chrome restent isolées.
+- Aucun module réutilisable n'importe de code `chrome.*`.
 
 ### Cible et performance
 - Chrome / navigateurs Chromium (après vérification).
@@ -66,6 +88,7 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 - Maîtrise des coûts.
 - Architecture évolutive.
 - Compatibilité avec des ordinateurs modestes.
+- Portabilité (cœur métier partagé entre plateformes).
 
 ---
 
@@ -74,13 +97,13 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 **P0 — Indispensable**
 - Extension Chrome.
 - Capture audio réelle.
-- Transcription réelle.
-- Traduction réelle.
+- Transcription réelle (clé obligatoire).
+- Traduction (LLM optionnel ; LLM prioritaire, DeepL secondaire).
 - Sauvegarde locale.
+- Export de la transcription (copier / PDF / Word) — ré-orientation validée.
 
 **P1 — Important**
 - Bibliothèque.
-- Export TXT/PDF.
 - Recherche.
 - Gestion des sessions.
 
@@ -130,6 +153,9 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 - Alias d'import `@/` (déjà configuré) pour les imports depuis `src/`.
 - Ne pas introduire de dépendance non nécessaire (règle 13.8).
 - Respecter l'architecture par surfaces : `popup/`, `sidepanel/`, `content/`, `background.ts`, `offscreen.ts`, `lib/`.
+- Séparer le cœur métier (`core/`) des adaptateurs de plateforme (`platform/`) et des surfaces Chrome.
+- Aucun appel direct à `chrome.*`, `indexedDB` ou `fetch` dans le cœur métier : passer par une interface/adaptateur.
+- Ne pas mélanger les données : types, accès au stockage et présentation dans des modules distincts.
 
 ---
 
@@ -160,6 +186,9 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 - Afficher les erreurs de quota et les limites de service.
 - **Aucune API payante activée sans configuration et validation explicites de l'utilisateur.**
 - Le projet doit fonctionner avec des fournisseurs interchangeables.
+- La clé de transcription est requise ; traduction et assistant sont optionnels : aucune
+  facturation ni appel LLM sans configuration explicite.
+- Ne jamais déclencher un appel LLM (traduction/assistant) sans configuration explicite.
 
 ---
 
@@ -168,6 +197,10 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 - Capturer uniquement le son autorisé de l'onglet sélectionné.
 - Ne pas enregistrer automatiquement sans action de l'utilisateur.
 - Préserver la lecture audio de la formation.
+- Ne pas appliquer de traitement voix au flux d'onglet (`googEchoCancellation`,
+  `googAutoGainControl`, `googNoiseSuppression`, `googHighpassFilter` à `false`) : ces
+  filtres étouffent le son. Ne pas mélanger `mandatory` et contraintes standard dans
+  `getUserMedia` (Chrome rejette la contrainte).
 - Gérer les erreurs de permissions et les interruptions de capture.
 - Ne pas capturer les autres onglets sans autorisation.
 - Ne pas contourner les protections des plateformes.
@@ -176,10 +209,12 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 
 ## 10. Fonctionnalités cœur attendues avant de passer à P1
 
-- **Transcription** (§4.3) : reconnaissance de langue, EN + FR, transcription progressive, ponctuation, paragraphes, horodatages, texte original conservé, segments courts, ordre correct, sans doublons.
-- **Traduction** (§4.4) : détection langue source, langue cible, EN→FR, les deux versions affichées et conservées, termes techniques non mal traduits.
-- **Interface de transcription** (§4.5) : original, traduit, horodatages, états, erreurs, recherche, copie, horodatage cliquable.
+- **Transcription** (§4.3) : reconnaissance de langue, EN + FR, transcription progressive, ponctuation, paragraphes, horodatages, texte original conservé, segments courts, ordre correct, sans doublons. Clé obligatoire.
+- **Traduction** (§4.4) : détection langue source, langue cible, EN→FR, les deux versions affichées et conservées, termes techniques non mal traduits. LLM prioritaire ; DeepL secondaire ; invitation si absent.
+- **Interface de transcription** (§4.5) : original, traduit, horodatages, états, erreurs, recherche, copie, horodatage cliquable, export.
 - **Sauvegarde locale** (§4.6/§7.5) : sessions persistantes après fermeture de Chrome.
+- **Export** (§4.8) : copier, PDF, Word (.docx), généré côté client (`jspdf`, `docx`) sans backend.
+- **Fonctions optionnelles** : traduction/assistant via LLM ; invitation claire si absent (pas d'erreur rouge).
 
 ---
 
@@ -190,9 +225,10 @@ Ne jamais contredire ces documents sans justification écrite et validée.
 3. **Transcription** : voix anglaise transcrite, texte progressif, segments ni perdus ni dupliqués.
 4. **Traduction** : EN→FR, deux versions accessibles, termes techniques conservés.
 5. **Sauvegarde** : session enregistrée et disponible après réouverture de Chrome.
-6. **Exportation** : TXT correct, PDF lisible et structuré.
+6. **Exportation** : TXT correct, PDF lisible et structuré, Word (.docx) lisible.
 7. **Gestion des erreurs** : perte de connexion sans corruption, erreurs API affichées, segments non traités identifiables.
 8. **Performance** : interface réactive, sessions longues sans blocage, mémoire raisonnable.
+9. **Export / fonctions optionnelles** : sans clé LLM, la traduction et l'assistant affichent une invitation claire (pas d'erreur rouge) ; avec un LLM, la traduction EN→FR est produite par le LLM (sans DeepL) ; le bouton Exporter propose Copier / PDF / Word et les fichiers sont lisibles ; l'export sans traduction fonctionne.
 
 Tous les tests doivent être documentés.
 
@@ -233,25 +269,31 @@ La V1 est réussie lorsque l'utilisateur peut :
 
 ## 14. État de référence actuel du projet (constat, à corriger en priorité)
 
-Déjà écrit et validé :
-- **P0.1 — Capture audio : terminée.** `src/popup/App.tsx` (bouton Démarrer/Arrêter synchronisé avec `chrome.storage.session`, état `busy`, erreurs lisibles), `src/background.ts` (document offscreen `USER_MEDIA` + `AUDIO_PLAYBACK`, `getMediaStreamId`, start idempotent avec reprise « active stream », verrou `isBusy`, réinitialisation sur fermeture d'onglet / fin de piste), `src/offscreen.ts` + `offscreen.html` (capture du son d'onglet, son maintenu audible via `latencyHint: 'playback'`).
-- **P0.2/P0.3 — Implémentés, validation Chrome en attente.** `MediaRecorder` (~15 s, `audio/webm;codecs=opus`, repli `audio/webm`, log par segment, flush final) et `src/lib/segment-store.ts` (sauvegarde immédiate dans IndexedDB `audio-segments`, index `bySession` / `bySessionIndex`).
-- `manifest.config.ts` : permissions `sidePanel`, `tabCapture`, `offscreen`, `activeTab`, `storage` ; service worker déclaré ; `options_page: offscreen.html` en mode serve uniquement (solution dev CRXJS).
-- `vite.config.ts` : entrée `offscreen.html` réservée au build (`command === 'build'`), sinon CRXJS ne régénère plus `dist/` ; CORS chrome-extension ; zip.
+Déjà écrit et validé en Chrome (08/12/2026) et branché en P0.5a (09/12/2026) :
+- **P0.1 — Capture audio : terminée.** `src/popup/App.tsx` (bouton Démarrer/Arrêter synchronisé avec `chrome.storage.session`, état `busy`, erreurs lisibles), `src/background.ts` (document offscreen `USER_MEDIA` + `AUDIO_PLAYBACK`, `getMediaStreamId`, start idempotent avec reprise « active stream », verrou `isBusy`, réinitialisation sur fermeture d'onglet / fin de piste), `src/offscreen.ts` + `offscreen.html` (capture du son d'onglet, son maintenu audible via `latencyHint: 'playback'`, traitements voix désactivés).
+- **P0.2/P0.3 — Segmentation et persistance : validées en Chrome.** `MediaRecorder` (~15 s, `audio/webm;codecs=opus`, repli `audio/webm`, log par segment, flush final) et `src/lib/segment-store.ts` (sauvegarde immédiate dans IndexedDB `audio-segments`, index `bySession` / `bySessionIndex`).
+- **P0.4 — Sessions locales et UX : validées en Chrome.** Entité `sessions` (`src/lib/session-store.ts`), badge vert clignotant (`#20B875`), méta `chrome.storage.session`, raccourci `Alt+Shift+S`, side panel réel.
+- **P0.5.0 — Socle fournisseurs (mocks) : en place.** `src/core/providers/*` (capacités, définitions, registre typé, `getProvider`), port `ProviderConfigStore`, adaptateurs Chrome et mémoire, mocks transcription/traduction/assistant. Aucun appel réseau ; `npm run build` OK ; non testé à l'exécution.
+- **P0.5.1 — Clés optionnelles, LLM-first, écran transcription et export : validés en Chrome.** `CAPABILITY_REQUIREMENTS`/`isRequired` (`TRANSCRIPTION` requis ; traduction/assistant optionnels), `ProviderConfigStore.isProviderConfigured`, services `translateText`/`askAssistant` (LLM prioritaire, messages d'invitation), export `toPlainText`/`toPdfBlob`/`toDocxBlob` + helpers web (`jspdf`, `docx`). Page plein onglet `app.html` (React, CSS/polices du design) : deux colonnes original/traduction, recherche, copie, menu Exporter (Copier / PDF / Word / TXT), invitations, thème clair/sombre. `BilingualTranscript`, port `TranscriptStore` + adaptateur IndexedDB `transcripts` (base v3, stores préservés), `getLatestSession`, bouton « Ouvrir la transcription » dans le side panel. **Validé en Chrome :** page, recherche, copie, PDF, Word, TXT lisibles.
+- **P0.5a — Transcription batch Groq + SQLite : branchée.** Backend local `backend/` : Express 5, `node:sqlite` (`DatabaseSync`), Groq Whisper (`whisper-large-v3-turbo`), clé uniquement dans `backend/.env`. Routes `/api/health`, `/api/providers/status`, `POST /api/transcribe` (audio brut, limite 24 Mo), `GET /api/transcripts/:sessionId` ; tables `sessions`, `transcripts`, `transcript_segments`. Extension : `TranscriptionGateway`, service `transcribeSession`, adaptateur `backend-transcription-gateway`, `src/core/domain/language.ts`, `getSegmentsBySession`/`deleteSegmentsBySession`, bouton « Transcrire cette session », états en cours/erreur avec « Réessayer », suppression manuelle de l'audio, `host_permissions` localhost. **Tests :** `npm run typecheck` + `npm run build` backend OK ; `npm run build` extension OK ; `/api/health`, `/api/providers/status`, CORS et erreurs 400/404 testés sans appel Groq ; test d'intégration avec faux serveur Groq local (`/api/transcribe` → SQLite → GET, 2 segments) et test du service/adaptateur frontend avec `fetch` simulé (anglais → Anglais, traduction null) OK. **Test réel Groq encore à faire.**
+- `manifest.config.ts` : permissions `sidePanel`, `tabCapture`, `offscreen`, `activeTab`, `storage` ; `host_permissions` `http://127.0.0.1:3001/*` et `http://localhost:3001/*` ; service worker déclaré ; `commands` ; `options_page: offscreen.html` en mode serve uniquement (solution dev CRXJS).
+- `vite.config.ts` : entrées `offscreen.html` + `app.html` réservées au build (`command === 'build'`), sinon CRXJS ne régénère plus `dist/` ; CORS chrome-extension ; zip.
 
 Encore au stade template (à remplacer) :
-- `src/sidepanel/App.tsx`, `src/content/views/App.tsx`, `src/components/HelloWorld.tsx`.
+- `src/content/views/App.tsx`, `src/components/HelloWorld.tsx`.
 
-Non implémenté : sessions persistantes/bibliothèque, transcription, traduction, export, backend, IA.
+Non implémenté : traduction réelle (P0.5b/P0.6), progressivité par segment (P0.5b), bibliothèque (P1), IA/résumés/quiz/flashcards (P2), page Assistant IA, détection de silence, notification de fermeture d'onglet, suppression automatique de l'audio + téléchargement `.webm`. La page `app.html` n'affiche l'aperçu de démonstration que sans session réelle ; une transcription Groq réelle n'a pas ce badge.
 
 **Points restants à traiter (P0) :**
-1. Valider en Chrome les segments + IndexedDB (nombre, continuité, absence de doublon, flush final).
-2. Les blocs `MediaRecorder` (timeslice) partagent l'en-tête WebM : la transcription devra traiter la session complète ou une stratégie de segments autonomes sera choisie et documentée.
-3. Ajouter l'entité session (id, onglet, début/fin, statut) et la reprise après fermeture de Chrome.
-4. Implémenter les décisions UX validées (§15) : badge clignotant, état side panel, raccourci `Alt+Shift+S`, détection de silence, notification de fermeture d'onglet, erreurs de permissions.
-5. `getMediaStreamId` est appelé depuis le service worker : fonctionne, mais reste dépendant du geste utilisateur (à surveiller).
+1. Test réel Groq sur une capture courte, puis vérification de l'affichage et de la persistance.
+2. Détection de silence (RMS / `AnalyserNode`) avant envoi à la transcription.
+3. Notification à la fermeture de l'onglet source (permission `notifications` requise).
+4. Les blocs `MediaRecorder` (timeslice) partagent l'en-tête WebM : P0.5a concatène la session complète ; P0.5b doit rendre les segments autonomes ou streamer. Limite batch 24 Mo à lever.
+5. Portabilité : isoler capture et orchestration Chrome derrière des adaptateurs (§2, §6, §15.10), sans réécrire P0.1–P0.4.
+6. `getMediaStreamId` est appelé depuis le service worker : fonctionne, mais reste dépendant du geste utilisateur (à surveiller).
+7. Traduction réelle LLM (EN→FR) et assistant ; ne pas les déclencher sans configuration explicite.
 
-**Prochaine étape :** valider P0.2/P0.3 en Chrome (`npm run dev`), puis sessions locales + indicateurs UX (§15).
+**Prochaine étape :** faire tester une capture courte avec le backend démarré (`cd backend; npm run dev`) et la clé Groq, puis P0.5b — progressivité (§4.3) et suppression/téléchargement audio ; ensuite traduction réelle.
 
 ---
 
@@ -266,7 +308,7 @@ Ces décisions sont validées et s'appliquent à toutes les phases suivantes.
 
 ### 15.2 Indicateur de statut
 - L'utilisateur doit toujours savoir qu'une capture est active.
-- Badge sur l'icône (pastille rouge clignotante) **et** état clair dans le side panel (qui reste ouvert).
+- Badge sur l'icône (pastille verte clignotante, couleur de succès `#20B875`) **et** état clair dans le side panel (qui reste ouvert).
 - Source de vérité unique : `chrome.storage.session` ; badge, popup et side panel dérivent du même état.
 
 ### 15.3 Arrêt multi-canal
@@ -282,15 +324,24 @@ Ces décisions sont validées et s'appliquent à toutes les phases suivantes.
 
 ### 15.5 Cycle de vie des données
 - Segments conservés dans IndexedDB jusqu'à transcription terminée **et** validée par l'utilisateur.
-- Après transcription : audio supprimé automatiquement ; seul le texte est conservé.
+- Cible : après validation, audio supprimé automatiquement ; seul le texte est conservé.
+  **P0.5a :** suppression **manuelle** via « Supprimer l'audio local » après vérification ;
+  l'automatisation et le téléchargement `.webm` restent à implémenter.
 - Option paramètres : téléchargement de l'audio original (`.webm`) avant suppression.
 - Données locales tant que le backend n'est pas validé (RGPD).
 - Suppression manuelle possible ; elle couvre les blobs **et** les métadonnées.
 
-### 15.6 Backend (anticipation)
-- Endpoints prévus : `POST /api/transcribe`, `POST /api/translate`, `POST /api/chat`.
+### 15.6 Backend (local P0.5a implémenté)
+- Endpoints implémentés : `GET /api/health`, `GET /api/providers/status`, `POST /api/transcribe`, `GET /api/transcripts/:sessionId`. Prévus : `POST /api/translate`, `POST /api/chat`.
+- Backend local `backend/` : Express 5, Groq Whisper, `node:sqlite` (`DatabaseSync`), limite 24 Mo, CORS local.
+- Clé `GROQ_API_KEY` uniquement dans `backend/.env` (ignoré par Git).
 - MVP : pas d'authentification (fonctionnement local). JWT uniquement après déploiement du backend et protection des clés.
 - Clés API uniquement côté serveur (variables d'environnement), adaptateurs interchangeables.
+- Fournisseurs locaux (Ollama, whisper.cpp, LibreTranslate) : URL locale, sans clé.
+- `isRequired` : transcription obligatoire ; traduction et assistant optionnels.
+- LLM prioritaire pour la traduction (EN→FR) et l'assistant ; DeepL secondaire.
+- L'extension ne stocke aucune clé cloud : elle conserve seulement la configuration non
+  secrète (fournisseur actif, URL locale) et un indicateur « configuré / manquant ».
 
 ### 15.7 RAG (anticipation, P2)
 - Chunking ~500 caractères avec chevauchement.
@@ -300,12 +351,31 @@ Ces décisions sont validées et s'appliquent à toutes les phases suivantes.
 
 ### 15.8 État « Traitement en cours »
 - Après l'arrêt : afficher clairement la transcription/traduction en cours avant le résultat final.
-- Progression, statuts par segment, erreurs et possibilité de réessayer.
-- Ne jamais afficher un faux succès.
+- P0.5a : spinner « Transcription en cours… », nom de la session, consigne de garder l'onglet ouvert ; erreur explicite + « Réessayer ».
+- P0.5b : progression et statuts par segment. Ne jamais afficher un faux succès.
 
 ### 15.9 Design system
 - Interface finale = maquettes Open Design validées : violet `#6040E8`, Tailwind, shadcn/ui.
 - Transition après validation des P0 ; préserver l'identité visuelle.
+- Source : `AI-Learning-Companion-Interface (1).zip` ; porter la maquette telle quelle, sans
+  réinterprétation (écran transcription en deux colonnes original/traduction).
+- Écran transcription porté en page plein onglet `app.html` ; une transcription Groq réelle
+  n'a pas de badge démo. Le badge « Aperçu de démonstration » n'apparaît que sans session
+  réelle (ou via le bouton dédié).
+- La maquette ne contient pas de section « Fournisseurs » : l'ajouter dans Paramètres.
+- Le menu export de la maquette (TXT/SRT/MD) est complété par les options requises
+  Copier / PDF / Word (.docx) sans casser le style.
+- États d'invitation (LLM manquant) : call-to-action, sans erreur rouge.
+
+### 15.10 Portabilité multi-plateforme
+- Le cœur métier (types, cas d'usage, client API) et l'UI partagée restent indépendants de
+  Chrome pour être réutilisés sur une application desktop, une version web mobile et
+  d'autres cibles.
+- Les dépendances de plateforme (capture, stockage, messagerie, notifications) passent par
+  des adaptateurs.
+- Aucun module réutilisable n'importe de code `chrome.*` ; les données ne sont pas mélangées
+  (types, stockage, présentation séparés).
+- Mise en œuvre progressive à partir de P0.5, sans réécriture destructive de P0.1–P0.4.
 
 ---
 
