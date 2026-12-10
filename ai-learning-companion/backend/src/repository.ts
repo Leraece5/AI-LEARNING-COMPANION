@@ -150,6 +150,20 @@ export function saveTranslations(
   }
 }
 
+export function deleteTranscript(sessionId: string): void {
+  db.exec('BEGIN')
+  try {
+    db.prepare('DELETE FROM transcript_segments WHERE session_id = ?').run(
+      sessionId
+    )
+    db.prepare('DELETE FROM transcripts WHERE session_id = ?').run(sessionId)
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 export function getTranscript(sessionId: string): BilingualTranscript | null {
   const row = db
     .prepare(
