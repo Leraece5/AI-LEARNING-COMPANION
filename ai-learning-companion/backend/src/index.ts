@@ -4,6 +4,7 @@ import { config, maxAudioBytes } from './config.js'
 import { db, DB_PATH } from './db.js'
 import { providersRouter } from './routes/providers.js'
 import { transcribeRouter } from './routes/transcribe.js'
+import { translateRouter } from './routes/translate.js'
 import { transcriptsRouter } from './routes/transcripts.js'
 
 const app = express()
@@ -32,6 +33,7 @@ app.use(
 )
 
 app.use(express.json({ limit: '1mb' }))
+app.use('/api/translate', translateRouter)
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Route inconnue.' })

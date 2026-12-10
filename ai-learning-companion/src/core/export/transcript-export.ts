@@ -14,6 +14,7 @@ export interface TranscriptExportInput {
   sourceUrl?: string
   originalLanguage: string
   targetLanguage: string
+  includeTranslation: boolean
   segments: BilingualSegment[]
 }
 
@@ -35,23 +36,32 @@ function exportDate(createdAt: number): string {
   return `Exporté le ${new Date(createdAt).toLocaleString('fr-FR')}`
 }
 
+function languageLine(input: TranscriptExportInput): string {
+  return input.includeTranslation
+    ? `${input.originalLanguage} → ${input.targetLanguage}`
+    : `Langue : ${input.originalLanguage}`
+}
+
 export function toPlainText(input: TranscriptExportInput): string {
   const lines = [
     input.title,
     exportDate(input.createdAt),
-    `${input.originalLanguage} → ${input.targetLanguage}`,
+    languageLine(input),
   ]
   if (input.sourceUrl) {
     lines.push(input.sourceUrl)
   }
   lines.push('')
 
-  for (const segment of input.segments) {
-    lines.push(`[${formatTimestamp(segment.startMs)}] ${segment.original}`)
-    if (segment.translation) {
-      lines.push(`         → ${segment.translation}`)
+  input.segments.forEach((segment, index) => {
+    if (index > 0) {
+      lines.push('')
     }
-  }
+    lines.push(segment.original)
+    if (input.includeTranslation && segment.translation) {
+      lines.push(segment.translation)
+    }
+  })
 
   return lines.join('\n')
 }
@@ -90,21 +100,24 @@ export function toPdfBlob(input: TranscriptExportInput): Blob {
 
   write(input.title, 18, { style: 'bold' })
   write(exportDate(input.createdAt), 10)
-  write(`${input.originalLanguage} → ${input.targetLanguage}`, 10)
+  write(languageLine(input), 10)
   if (input.sourceUrl) {
     write(input.sourceUrl, 9)
   }
   y += 8
 
-  for (const segment of input.segments) {
-    write(`[${formatTimestamp(segment.startMs)}] ${segment.original}`, 11)
-    if (segment.translation) {
+  input.segments.forEach((segment, index) => {
+    if (index > 0) {
+      y += 8
+    }
+    write(segment.original, 11)
+    if (input.includeTranslation && segment.translation) {
       write(segment.translation, 10.5, {
         color: [91, 97, 120],
         indent: 14,
       })
     }
-  }
+  })
 
   return doc.output('blob')
 }
@@ -121,9 +134,7 @@ export async function toDocxBlob(
       children: [new TextRun({ text: exportDate(input.createdAt), italics: true })],
     }),
     new Paragraph({
-      children: [
-        new TextRun(`${input.originalLanguage} → ${input.targetLanguage}`),
-      ],
+      children: [new TextRun(languageLine(input))],
     }),
   ]
 
@@ -138,20 +149,16 @@ export async function toDocxBlob(
   for (const segment of input.segments) {
     children.push(
       new Paragraph({
-        children: [
-          new TextRun({
-            text: `[${formatTimestamp(segment.startMs)}] `,
-            bold: true,
-          }),
-          new TextRun(segment.original),
-        ],
+        spacing: { after: 120 },
+        children: [new TextRun(segment.original)],
       })
     )
 
-    if (segment.translation) {
+    if (input.includeTranslation && segment.translation) {
       children.push(
         new Paragraph({
           indent: { left: 240 },
+          spacing: { after: 120 },
           children: [
             new TextRun({
               text: segment.translation,
@@ -170,7 +177,8 @@ export async function toDocxBlob(
 
 export function buildExportFileName(
   title: string,
-  extension: 'txt' | 'pdf' | 'docx'
+  extension: 'txt' | 'pdf' | 'docx',
+  suffix?: string
 ): string {
   const base = title
     .normalize('NFD')
@@ -178,5 +186,6 @@ export function buildExportFileName(
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .toLowerCase()
-  return `${base || 'transcription'}.${extension}`
+  const suffixPart = suffix ? `-${suffix}` : ''
+  return `${base || 'transcription'}${suffixPart}.${extension}`
 }

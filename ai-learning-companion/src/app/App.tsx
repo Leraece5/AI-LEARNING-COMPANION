@@ -38,9 +38,10 @@ import {
   toPlainText,
   type TranscriptExportInput,
 } from '@/core/export/transcript-export'
-import { TRANSLATION_NEEDS_LLM_MESSAGE } from '@/core/services/messages'
 import { transcribeSession } from '@/core/services/transcription'
+import { translateSession } from '@/core/services/translate-session'
 import {
+  countSegments,
   deleteSegmentsBySession,
   getSegmentsBySession,
 } from '@/lib/segment-store'
@@ -48,6 +49,7 @@ import { getLatestSession, getSession } from '@/lib/session-store'
 import type { SessionRecord } from '@/lib/session-store'
 import { chromeTranscriptStore } from '@/platform/chrome/transcript-store'
 import { backendTranscriptionGateway } from '@/platform/web/backend-transcription-gateway'
+import { backendTranslationGateway } from '@/platform/web/backend-translation-gateway'
 import { copyTextToClipboard } from '@/platform/web/clipboard'
 import { downloadBlob } from '@/platform/web/download'
 import { DEMO_TRANSCRIPT } from '@/app/demo-transcript'
@@ -70,6 +72,8 @@ interface ToastState {
   message: string
   tone: 'success' | 'error'
 }
+
+type ExportMode = 'original' | 'bilingual'
 
 const EMPTY_SEGMENTS: BilingualSegment[] = []
 
@@ -201,6 +205,14 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
+  const [exportMode, setExportMode] = useState<ExportMode>('original')
+  const [translationVisible, setTranslationVisible] = useState(false)
+  const [translationLoading, setTranslationLoading] = useState(false)
+  const [translationError, setTranslationError] = useState<string | null>(null)
+  const [keepAudio, setKeepAudio] = useState(
+    () => localStorage.getItem('od-keep-audio') === 'true'
+  )
+  const [audioSegmentCount, setAudioSegmentCount] = useState<number | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimer = useRef<number | null>(null)
 
@@ -208,6 +220,10 @@ export default function App() {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('od-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    localStorage.setItem('od-keep-audio', keepAudio ? 'true' : 'false')
+  }, [keepAudio])
 
   useEffect(() => {
     return () => {
@@ -295,6 +311,26 @@ export default function App() {
   const transcriptData =
     view.status === 'ready' ? view.transcript : null
   const isDemo = view.status === 'ready' ? view.isDemo : false
+  const transcriptSessionId = transcriptData?.sessionId ?? null
+
+  useEffect(() => {
+    if (!transcriptSessionId || isDemo) {
+      setAudioSegmentCount(null)
+      return
+    }
+    let cancelled = false
+    void countSegments(transcriptSessionId)
+      .then(count => {
+        if (!cancelled) setAudioSegmentCount(count)
+      })
+      .catch(() => {
+        if (!cancelled) setAudioSegmentCount(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [transcriptSessionId, isDemo])
+
   const segments = transcriptData?.segments ?? EMPTY_SEGMENTS
   const query = search.trim()
   const lowerQuery = query.toLowerCase()
@@ -304,9 +340,10 @@ export default function App() {
     return segments.filter(
       segment =>
         segment.original.toLowerCase().includes(lowerQuery) ||
-        (segment.translation?.toLowerCase().includes(lowerQuery) ?? false)
+        (translationVisible &&
+          (segment.translation?.toLowerCase().includes(lowerQuery) ?? false))
     )
-  }, [segments, lowerQuery])
+  }, [segments, lowerQuery, translationVisible])
 
   const meta = useMemo(() => {
     if (!transcriptData) return null
@@ -325,29 +362,53 @@ export default function App() {
     }
   }, [transcriptData])
 
-  const exportInput: TranscriptExportInput | null = transcriptData
-    ? {
-        title: transcriptData.title,
-        createdAt: transcriptData.createdAt,
-        sourceUrl: transcriptData.sourceUrl,
-        originalLanguage: transcriptData.originalLanguage,
-        targetLanguage: transcriptData.targetLanguage,
-        segments: transcriptData.segments,
-      }
-    : null
-
   const hasTranslation = segments.some(segment =>
     Boolean(segment.translation)
   )
 
-  const handleCopyAll = async () => {
-    if (!exportInput) {
+  const audioStatusText =
+    audioSegmentCount === null
+      ? 'Audio local : vérification…'
+      : audioSegmentCount === 0
+        ? 'Audio local : supprimé après transcription.'
+        : `Audio local : ${audioSegmentCount} segment${
+            audioSegmentCount > 1 ? 's' : ''
+          } conservé${audioSegmentCount > 1 ? 's' : ''}.`
+
+  useEffect(() => {
+    if (!hasTranslation && exportMode === 'bilingual') {
+      setExportMode('original')
+    }
+  }, [hasTranslation, exportMode])
+
+  const buildExportInput = (
+    includeTranslation: boolean
+  ): TranscriptExportInput | null =>
+    transcriptData
+      ? {
+          title: transcriptData.title,
+          createdAt: transcriptData.createdAt,
+          sourceUrl: transcriptData.sourceUrl,
+          originalLanguage: transcriptData.originalLanguage,
+          targetLanguage: transcriptData.targetLanguage,
+          includeTranslation: includeTranslation && hasTranslation,
+          segments: transcriptData.segments,
+        }
+      : null
+
+  const handleCopyAll = async (includeTranslation: boolean) => {
+    const input = buildExportInput(includeTranslation)
+    if (!input) {
       showToast('Aucune transcription à copier.', 'error')
       return
     }
     try {
-      await copyTextToClipboard(toPlainText(exportInput))
-      showToast('Transcription copiée.')
+      await copyTextToClipboard(toPlainText(input))
+      showToast(
+        input.includeTranslation
+          ? 'Texte bilingue copié.'
+          : 'Texte original copié.'
+      )
     } catch {
       showToast('Copie impossible. Réessayez.', 'error')
     }
@@ -362,29 +423,34 @@ export default function App() {
     }
   }
 
-  const handleExport = async (format: 'txt' | 'pdf' | 'docx') => {
-    if (!exportInput) {
+  const handleExport = async (
+    format: 'txt' | 'pdf' | 'docx',
+    includeTranslation: boolean
+  ) => {
+    const input = buildExportInput(includeTranslation)
+    if (!input) {
       showToast('Aucune transcription à exporter.', 'error')
       return
     }
     setExportOpen(false)
     try {
+      const suffix = input.includeTranslation ? 'bilingue' : undefined
       if (format === 'txt') {
         downloadBlob(
-          new Blob([toPlainText(exportInput)], {
+          new Blob([toPlainText(input)], {
             type: 'text/plain;charset=utf-8',
           }),
-          buildExportFileName(exportInput.title, 'txt')
+          buildExportFileName(input.title, 'txt', suffix)
         )
       } else if (format === 'pdf') {
         downloadBlob(
-          toPdfBlob(exportInput),
-          buildExportFileName(exportInput.title, 'pdf')
+          toPdfBlob(input),
+          buildExportFileName(input.title, 'pdf', suffix)
         )
       } else {
         downloadBlob(
-          await toDocxBlob(exportInput),
-          buildExportFileName(exportInput.title, 'docx')
+          await toDocxBlob(input),
+          buildExportFileName(input.title, 'docx', suffix)
         )
       }
       showToast('Export prêt.')
@@ -396,6 +462,10 @@ export default function App() {
   const showDemo = () => {
     setSearch('')
     setActiveIndex(null)
+    setTranslationVisible(false)
+    setTranslationError(null)
+    setTranslationLoading(false)
+    setExportMode('original')
     setView({
       status: 'ready',
       transcript: DEMO_TRANSCRIPT,
@@ -406,6 +476,7 @@ export default function App() {
   const handleDeleteAudio = async (sessionId: string) => {
     try {
       const deleted = await deleteSegmentsBySession(sessionId)
+      setAudioSegmentCount(0)
       showToast(
         deleted > 0
           ? 'Audio local supprimé. La transcription est conservée.'
@@ -416,9 +487,62 @@ export default function App() {
     }
   }
 
+  const handleTranslate = async () => {
+    if (!transcriptData) return
+    if (hasTranslation) {
+      setTranslationVisible(true)
+      setTranslationError(null)
+      return
+    }
+    if (transcriptData.sessionId === 'demo') {
+      setTranslationVisible(true)
+      return
+    }
+
+    setTranslationLoading(true)
+    setTranslationError(null)
+    try {
+      const outcome = await translateSession(
+        transcriptData.sessionId,
+        transcriptData.targetLanguage,
+        {
+          gateway: backendTranslationGateway,
+          store: chromeTranscriptStore,
+        }
+      )
+
+      if (outcome.status === 'error') {
+        setTranslationError(outcome.message)
+        showToast(outcome.message, 'error')
+        return
+      }
+
+      setView({
+        status: 'ready',
+        transcript: outcome.transcript,
+        isDemo: false,
+      })
+      setTranslationVisible(true)
+      showToast('Traduction terminée.')
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Traduction impossible. Réessayez.'
+      setTranslationError(message)
+      showToast(message, 'error')
+    } finally {
+      setTranslationLoading(false)
+    }
+  }
+
   const startTranscription = async (session: SessionRecord) => {
     setSearch('')
     setActiveIndex(null)
+    setTranslationVisible(false)
+    setTranslationError(null)
+    setTranslationLoading(false)
+    setExportMode('original')
     setView({ status: 'transcribing', session })
 
     try {
@@ -485,7 +609,27 @@ export default function App() {
         transcript: outcome.transcript,
         isDemo: false,
       })
-      showToast('Transcription terminée. Vérifiez le texte avant de supprimer l’audio.')
+
+      if (keepAudio) {
+        setAudioSegmentCount(audioSegments.length)
+        showToast('Transcription terminée. Audio local conservé.')
+      } else {
+        try {
+          const deleted = await deleteSegmentsBySession(session.id)
+          setAudioSegmentCount(0)
+          showToast(
+            deleted > 0
+              ? 'Transcription terminée. Audio local supprimé.'
+              : 'Transcription terminée.'
+          )
+        } catch {
+          setAudioSegmentCount(audioSegments.length)
+          showToast(
+            'Transcription terminée, mais la suppression de l’audio a échoué. Vous pouvez réessayer manuellement.',
+            'error'
+          )
+        }
+      }
     } catch (error) {
       setView({
         status: 'transcription-error',
@@ -601,9 +745,17 @@ export default function App() {
               {view.session?.title
                 ? `La session « ${view.session.title} » est enregistrée. Lancez la transcription pour obtenir le texte.`
                 : 'Aucune session transcrite pour le moment.'}{' '}
-              L’audio reste conservé jusqu’à ce que vous le supprimiez après
-              vérification.
+              L’audio sera supprimé automatiquement après la transcription,
+              sauf si vous cochez « Conserver l’audio ».
             </p>
+            <label className="keep-audio-option">
+              <input
+                type="checkbox"
+                checked={keepAudio}
+                onChange={event => setKeepAudio(event.target.checked)}
+              />
+              <span>Conserver l’audio après la transcription</span>
+            </label>
             <div className="empty-actions">
               {view.session ? (
                 <button
@@ -691,8 +843,10 @@ export default function App() {
             <button
               className="btn btn-secondary btn-sm"
               type="button"
-              onClick={() => void handleCopyAll()}
-              disabled={!exportInput}
+              onClick={() =>
+                void handleCopyAll(hasTranslation && translationVisible)
+              }
+              disabled={!transcriptData}
             >
               <Copy className="od-icon" size={16} />
               Copier tout
@@ -711,13 +865,41 @@ export default function App() {
               </button>
               {exportOpen ? (
                 <div className="menu export-menu" role="menu">
-                  <div className="menu-label">Exporter la transcription</div>
+                  <div className="menu-label">Contenu à exporter</div>
+                  <div className="export-mode" role="group" aria-label="Contenu">
+                    <button
+                      className={
+                        exportMode === 'original'
+                          ? 'export-mode-btn is-active'
+                          : 'export-mode-btn'
+                      }
+                      type="button"
+                      aria-pressed={exportMode === 'original'}
+                      onClick={() => setExportMode('original')}
+                    >
+                      Original
+                    </button>
+                    <button
+                      className={
+                        exportMode === 'bilingual'
+                          ? 'export-mode-btn is-active'
+                          : 'export-mode-btn'
+                      }
+                      type="button"
+                      aria-pressed={exportMode === 'bilingual'}
+                      disabled={!hasTranslation}
+                      onClick={() => setExportMode('bilingual')}
+                    >
+                      Bilingue
+                    </button>
+                  </div>
+                  <div className="menu-sep" />
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
                       setExportOpen(false)
-                      void handleCopyAll()
+                      void handleCopyAll(exportMode === 'bilingual')
                     }}
                   >
                     <Copy className="od-icon" size={16} />
@@ -726,7 +908,9 @@ export default function App() {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => void handleExport('pdf')}
+                    onClick={() =>
+                      void handleExport('pdf', exportMode === 'bilingual')
+                    }
                   >
                     <FileDown className="od-icon" size={16} />
                     Télécharger en PDF
@@ -734,7 +918,9 @@ export default function App() {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => void handleExport('docx')}
+                    onClick={() =>
+                      void handleExport('docx', exportMode === 'bilingual')
+                    }
                   >
                     <FileText className="od-icon" size={16} />
                     Télécharger en Word (.docx)
@@ -743,7 +929,9 @@ export default function App() {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => void handleExport('txt')}
+                    onClick={() =>
+                      void handleExport('txt', exportMode === 'bilingual')
+                    }
                   >
                     <FileText className="od-icon" size={16} />
                     Texte (.txt)
@@ -756,9 +944,9 @@ export default function App() {
 
         <div
           className={
-            hasTranslation
+            translationVisible
               ? 'transcript-shell'
-              : 'transcript-shell transcript-shell--invite'
+              : 'transcript-shell transcript-shell--original'
           }
         >
           <div className="transcript-toolbar">
@@ -793,124 +981,228 @@ export default function App() {
             </span>
             <span className="badge badge-neutral" style={{ marginLeft: 'auto' }}>
               <Languages className="od-icon" size={13} />
-              {meta?.originalCode} → {meta?.targetCode}
+              {translationVisible
+                ? `${meta?.originalCode} → ${meta?.targetCode}`
+                : meta?.originalCode}
             </span>
           </div>
 
-          {!hasTranslation ? (
-            <div className="transcript-invite">
-              <Languages className="od-icon" size={16} />
-              <span>{TRANSLATION_NEEDS_LLM_MESSAGE}</span>
-              <button
-                className="btn btn-secondary btn-sm"
-                type="button"
-                onClick={() => setExportOpen(true)}
-              >
-                <Download className="od-icon" size={15} />
-                Exporter le texte
-              </button>
-            </div>
-          ) : null}
-
-          <div className="transcript-head">
-            <div className="transcript-col-head">
-              <span className="lang-flag">{meta?.originalCode}</span>
-              Texte original · {transcript.originalLanguage}
-            </div>
-            <div className="transcript-col-head">
-              <span className="lang-flag">{meta?.targetCode}</span>
-              Traduction · {transcript.targetLanguage}
-            </div>
-          </div>
-
-          <div className="transcript-body">
-            {filteredSegments.length === 0 ? (
-              <div className="empty" style={{ margin: 24 }}>
-                <span className="empty-icon">
-                  <Search className="od-icon" size={28} />
-                </span>
-                <h2 className="empty-title">Aucun segment trouvé</h2>
-                <p className="empty-text">Essayez un autre mot-clé.</p>
-              </div>
-            ) : (
-              filteredSegments.map(segment => (
-                <div className="seg-row" key={segment.index}>
-                  <div
-                    className={
-                      activeIndex === segment.index ? 'seg is-active' : 'seg'
-                    }
-                  >
-                    <button
-                      className="ts"
-                      type="button"
-                      onClick={() => setActiveIndex(segment.index)}
-                      aria-label={`Aller à ${formatTimestamp(segment.startMs)}`}
-                    >
-                      {formatTimestamp(segment.startMs)}
-                    </button>
-                    <p className="seg-text">
-                      {highlight(segment.original, query)}
-                    </p>
-                    <button
-                      className="seg-copy"
-                      type="button"
-                      onClick={() => void handleCopySegment(segment.original)}
-                      aria-label={`Copier le segment ${formatTimestamp(
-                        segment.startMs
-                      )}`}
-                    >
-                      <Copy className="od-icon" size={15} />
-                    </button>
-                  </div>
-
-                  <div
-                    className={
-                      activeIndex === segment.index
-                        ? 'seg seg--translated is-active'
-                        : 'seg seg--translated'
-                    }
-                  >
-                    <button
-                      className="ts"
-                      type="button"
-                      onClick={() => setActiveIndex(segment.index)}
-                      aria-label={`Aller à ${formatTimestamp(segment.startMs)}`}
-                    >
-                      {formatTimestamp(segment.startMs)}
-                    </button>
-                    <p className="seg-text">
-                      {segment.translation
-                        ? highlight(segment.translation, query)
-                        : '—'}
-                    </p>
-                    {segment.translation ? (
-                      <button
-                        className="seg-copy"
-                        type="button"
-                        onClick={() =>
-                          void handleCopySegment(segment.translation ?? '')
-                        }
-                        aria-label={`Copier la traduction de ${formatTimestamp(
-                          segment.startMs
-                        )}`}
-                      >
-                        <Copy className="od-icon" size={15} />
-                      </button>
-                    ) : (
-                      <span />
-                    )}
+          {!translationVisible ? (
+            <div className="transcript-original-layout">
+              <div className="transcript-original-pane">
+                <div className="transcript-head transcript-head--single">
+                  <div className="transcript-col-head">
+                    <span className="lang-flag">{meta?.originalCode}</span>
+                    Texte original · {transcript.originalLanguage}
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+
+                <div className="transcript-body">
+                  {filteredSegments.length === 0 ? (
+                    <div className="empty" style={{ margin: 24 }}>
+                      <span className="empty-icon">
+                        <Search className="od-icon" size={28} />
+                      </span>
+                      <h2 className="empty-title">Aucun segment trouvé</h2>
+                      <p className="empty-text">Essayez un autre mot-clé.</p>
+                    </div>
+                  ) : (
+                    filteredSegments.map(segment => (
+                      <div
+                        className="seg-row seg-row--single"
+                        key={segment.index}
+                      >
+                        <div
+                          className={
+                            activeIndex === segment.index
+                              ? 'seg is-active'
+                              : 'seg'
+                          }
+                        >
+                          <button
+                            className="ts"
+                            type="button"
+                            onClick={() => setActiveIndex(segment.index)}
+                            aria-label={`Aller à ${formatTimestamp(
+                              segment.startMs
+                            )}`}
+                          >
+                            {formatTimestamp(segment.startMs)}
+                          </button>
+                          <p className="seg-text">
+                            {highlight(segment.original, query)}
+                          </p>
+                          <button
+                            className="seg-copy"
+                            type="button"
+                            onClick={() =>
+                              void handleCopySegment(segment.original)
+                            }
+                            aria-label={`Copier le segment ${formatTimestamp(
+                              segment.startMs
+                            )}`}
+                          >
+                            <Copy className="od-icon" size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <aside className="translation-cta">
+                <span className="translation-cta-icon">
+                  <Languages className="od-icon" size={26} />
+                </span>
+                <h2 className="translation-cta-title">
+                  Traduction en français
+                </h2>
+                <p className="translation-cta-text">
+                  {hasTranslation
+                    ? 'La traduction est prête. Affichez-la quand vous le souhaitez.'
+                    : 'La traduction sera générée uniquement quand vous cliquerez. Aucun appel automatique.'}
+                </p>
+                {translationError ? (
+                  <p className="translation-cta-error" role="alert">
+                    <AlertCircle className="od-icon" size={15} />
+                    {translationError}
+                  </p>
+                ) : null}
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => void handleTranslate()}
+                  disabled={translationLoading}
+                >
+                  {translationLoading ? (
+                    <Loader2 className="od-icon app-spinner" size={16} />
+                  ) : (
+                    <Languages className="od-icon" size={16} />
+                  )}
+                  {translationLoading
+                    ? 'Traduction en cours…'
+                    : hasTranslation
+                      ? 'Afficher la traduction'
+                      : 'Traduire en français'}
+                </button>
+                <p className="translation-cta-hint">
+                  Les timings restent visibles à l’écran et sont retirés des
+                  exports.
+                </p>
+              </aside>
+            </div>
+          ) : (
+            <>
+              <div className="transcript-head">
+                <div className="transcript-col-head">
+                  <span className="lang-flag">{meta?.originalCode}</span>
+                  Texte original · {transcript.originalLanguage}
+                </div>
+                <div className="transcript-col-head">
+                  <span className="lang-flag">{meta?.targetCode}</span>
+                  Traduction · {transcript.targetLanguage}
+                </div>
+              </div>
+
+              <div className="transcript-body">
+                {filteredSegments.length === 0 ? (
+                  <div className="empty" style={{ margin: 24 }}>
+                    <span className="empty-icon">
+                      <Search className="od-icon" size={28} />
+                    </span>
+                    <h2 className="empty-title">Aucun segment trouvé</h2>
+                    <p className="empty-text">Essayez un autre mot-clé.</p>
+                  </div>
+                ) : (
+                  filteredSegments.map(segment => (
+                    <div className="seg-row" key={segment.index}>
+                      <div
+                        className={
+                          activeIndex === segment.index
+                            ? 'seg is-active'
+                            : 'seg'
+                        }
+                      >
+                        <button
+                          className="ts"
+                          type="button"
+                          onClick={() => setActiveIndex(segment.index)}
+                          aria-label={`Aller à ${formatTimestamp(
+                            segment.startMs
+                          )}`}
+                        >
+                          {formatTimestamp(segment.startMs)}
+                        </button>
+                        <p className="seg-text">
+                          {highlight(segment.original, query)}
+                        </p>
+                        <button
+                          className="seg-copy"
+                          type="button"
+                          onClick={() =>
+                            void handleCopySegment(segment.original)
+                          }
+                          aria-label={`Copier le segment ${formatTimestamp(
+                            segment.startMs
+                          )}`}
+                        >
+                          <Copy className="od-icon" size={15} />
+                        </button>
+                      </div>
+
+                      <div
+                        className={
+                          activeIndex === segment.index
+                            ? 'seg seg--translated is-active'
+                            : 'seg seg--translated'
+                        }
+                      >
+                        <button
+                          className="ts"
+                          type="button"
+                          onClick={() => setActiveIndex(segment.index)}
+                          aria-label={`Aller à ${formatTimestamp(
+                            segment.startMs
+                          )}`}
+                        >
+                          {formatTimestamp(segment.startMs)}
+                        </button>
+                        <p className="seg-text">
+                          {segment.translation
+                            ? highlight(segment.translation, query)
+                            : '—'}
+                        </p>
+                        {segment.translation ? (
+                          <button
+                            className="seg-copy"
+                            type="button"
+                            onClick={() =>
+                              void handleCopySegment(segment.translation ?? '')
+                            }
+                            aria-label={`Copier la traduction de ${formatTimestamp(
+                              segment.startMs
+                            )}`}
+                          >
+                            <Copy className="od-icon" size={15} />
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
 
           <div className="transcript-note">
             <Info className="od-icon" size={16} />
             <span>
               {isDemo
                 ? 'Aperçu de démonstration : les données sont fictives. '
-                : 'Transcription réelle. L’audio local reste dans IndexedDB jusqu’à sa suppression manuelle. '}
+                : `Transcription réelle. ${audioStatusText} `}
               Lecture audio synchronisée : à venir (P0.5b). Copie et export
               disponibles.
             </span>

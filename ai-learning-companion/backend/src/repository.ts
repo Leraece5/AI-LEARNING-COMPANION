@@ -116,6 +116,40 @@ interface SegmentRow {
   translation: string | null
 }
 
+export interface SegmentTranslation {
+  index: number
+  translation: string
+}
+
+export function saveTranslations(
+  sessionId: string,
+  targetLanguage: string,
+  translations: SegmentTranslation[]
+): void {
+  db.exec('BEGIN')
+  try {
+    const updateSegment = db.prepare(
+      `UPDATE transcript_segments
+       SET translation = ?
+       WHERE session_id = ? AND idx = ?`
+    )
+    for (const segment of translations) {
+      updateSegment.run(segment.translation, sessionId, segment.index)
+    }
+
+    db.prepare(
+      `UPDATE transcripts
+       SET target_language = ?
+       WHERE session_id = ?`
+    ).run(targetLanguage, sessionId)
+
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 export function getTranscript(sessionId: string): BilingualTranscript | null {
   const row = db
     .prepare(

@@ -12,8 +12,8 @@ providersRouter.get('/', (_request, response) => {
     },
     translation: {
       provider: 'groq',
-      configured: false,
-      message: 'Traduction réelle non branchée (P0.5b).',
+      configured: Boolean(config.groqApiKey),
+      model: config.groqLlmModel,
     },
     assistant: {
       provider: 'groq',

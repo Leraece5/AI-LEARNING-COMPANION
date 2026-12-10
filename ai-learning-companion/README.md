@@ -41,21 +41,25 @@
 | P0.4 — Sessions locales / UX | Entité session (id, onglet, début/fin, statut, segments), reprise après fermeture de Chrome, badge, raccourci `Alt+Shift+S`, side panel réel | **Terminée** (validée en Chrome le 08/12/2026) |
 | P0.5.0 — Socle fournisseurs | Registre de capacités, adaptateurs, mocks (aucun appel réseau) | **Terminé** (scaffold, build OK) |
 | P0.5.1 — Clés optionnelles / LLM-first / export | `isRequired`, services traduction/assistant, page transcription `app.html` (design), export Copier/PDF/DOCX (`jspdf`, `docx`) | **Terminé et validé en Chrome** (page, recherche, copie, PDF, Word, TXT) |
-| P0.5a — Transcription batch | Backend Node/TS + Groq (gratuit), SQLite, concaténation WebM, bouton « Transcrire » | **En cours** (backend + extension branchés, build OK ; test Groq réel à faire) |
+| P0.5a — Transcription batch | Backend Node/TS + Groq (gratuit), SQLite, concaténation WebM, bouton « Transcrire » | **Validée** (test Groq réel du 09/12/2026, export PDF) |
+| P0.5a.1 — Traduction à la demande / exports / audio | CTA « Traduire en français », choix Original/Bilingue sans timings, suppression audio auto + option de conservation | **Branchée** (tests backend/export/build OK ; validation Chrome réelle à faire) |
 | P0.5b — Transcription progressive | Segments autonomes ou streaming (§4.3) | À faire |
-| P0.6 — Traduction EN → FR | LLM prioritaire (optionnel), DeepL secondaire ; deux versions | À faire (UI) |
+| P0.6 — Traduction EN → FR | LLM prioritaire (optionnel), DeepL secondaire ; deux versions | **Branchée à la demande** (Groq LLM ; validation réelle à faire) |
 | P1 — Bibliothèque / recherche | Sessions, recherche | Non commencé |
 | P2 — IA pédagogique | Résumés, assistant, quiz, flashcards | Non commencé |
 | P3 — Commercialisation | Compte, synchronisation, app Windows, abonnements | Non commencé |
 
 **Phase actuelle :** P0.4 et P0.5.1 sont **validés en Chrome le 08/12/2026**. P0.5a est
-**branché de bout en bout** : le backend local Express + SQLite est créé, l'extension
-envoie l'audio de la session à `POST /api/transcribe`, Groq Whisper renvoie la
-transcription, puis elle est enregistrée côté backend et dans IndexedDB. `npm run build`
-passe côté extension et backend. **Prochaine étape : test réel d'une capture courte avec
-la clé Groq**, puis P0.5b (progressivité §4.3). Décisions validées : Groq (gratuit),
-batch puis progressif, budget gratuit, clés cloud côté backend (modèle hybride),
-transcription obligatoire, traduction/assistant optionnels, SQLite pour le backend local.
+**validée par un test Groq réel le 09/12/2026** : le backend local Express + SQLite reçoit
+l'audio, Groq Whisper renvoie la transcription, puis elle est enregistrée côté backend et
+dans IndexedDB. P0.5a.1 est **branchée** : traduction française uniquement au clic,
+exports Original/Bilingue sans timings, suppression automatique de l'audio après
+transcription et sauvegarde (option « Conserver l'audio »). Les tests backend avec faux
+serveur Groq, export et build passent. **Prochaine étape : valider dans Chrome la
+traduction à la demande sur une session réelle**, puis P0.5b (progressivité §4.3).
+Décisions validées : Groq (gratuit), batch puis progressif, budget gratuit, clés cloud
+côté backend (modèle hybride), transcription obligatoire, traduction/assistant optionnels,
+SQLite pour le backend local.
 
 ### Critères de sortie P0.2/P0.3 — validés le 08/12/2026
 
@@ -140,7 +144,7 @@ Pourquoi pas `chrome.storage.local` ? Il est inadapté aux gros objets binaires,
 conçu pour des `Blob` audio et n'offre pas d'index ni de transactions. Le son ne doit
 **jamais** être conservé uniquement en mémoire.
 
-Schéma actuel (base `ai-learning-companion`, version 2) :
+Schéma actuel (base `ai-learning-companion`, version 3) :
 
 ```text
 audio-segments
@@ -154,10 +158,15 @@ sessions
   index   : byStatus    → status
   index   : byStartedAt → startedAt
   champs  : id, tabId, title, url, startedAt, endedAt, status, segmentCount
+
+transcripts
+  keyPath : sessionId
+  index   : byCreatedAt → createdAt
+  champs  : sessionId, title, sourceUrl, createdAt, originalLanguage,
+            targetLanguage, segments (original + traduction)
 ```
 
-Stores prévus (non implémentés, phases suivantes) : `transcripts`, `translations`,
-`settings`.
+Stores prévus (phases suivantes) : `translations`, `settings`.
 
 Le cycle de vie complet des données est décrit au §5.
 
@@ -253,15 +262,21 @@ explicite et permet de réessayer.
   passerelle, mappe le résultat en `BilingualTranscript` (traduction `null`) et sauvegarde.
 - `src/platform/web/backend-transcription-gateway.ts` : adaptateur `fetch` vers le backend
   local, validation de la réponse, timeouts et messages d'erreur.
+- `src/core/ports/translation-gateway.ts` + `src/platform/web/backend-translation-gateway.ts`
+  : port et adaptateur `POST /api/translate` (aucun `fetch` dans le cœur métier).
+- `src/core/services/translate-session.ts` : cas d'usage `translateSession` — appelle le
+  backend, sauvegarde la transcription traduite dans IndexedDB.
 - `src/core/domain/language.ts` : normalisation des langues (`en`/`english` → `Anglais`,
   code `EN`, etc.).
 - `src/core/config/backend.ts` : URL par défaut `http://127.0.0.1:3001`.
 - `src/lib/segment-store.ts` : `getSegmentsBySession` / `deleteSegmentsBySession` pour
   concaténer ou supprimer l'audio d'une session.
-- `src/app/` : page plein onglet `app.html` (React, CSS et polices du design) — écran
-  transcription deux colonnes, recherche, copie, menu Exporter, thème clair/sombre,
-  bouton « Transcrire cette session », états en cours/erreur, suppression manuelle de
-  l'audio et aperçu de démonstration clairement étiqueté.
+- `src/app/` : page plein onglet `app.html` (React, CSS et polices du design) — original
+  seul avec timings, CTA « Traduire en français » dans la colonne droite, affichage
+  bilingue au clic, recherche, copie, menu Exporter Original/Bilingue, thème clair/sombre,
+  bouton « Transcrire cette session », états en cours/erreur, suppression automatique de
+  l'audio avec option de conservation, statut « Audio local : supprimé / N segments
+  conservés » et aperçu de démonstration étiqueté.
 - `src/lib/session-store.ts` : `getLatestSession()` pour retrouver la dernière session.
 - Side panel : bouton « Ouvrir la transcription » (production) vers `app.html`.
 
@@ -286,7 +301,9 @@ npm run dev          # ou : npm run build && npm start
 ```
 
 Variables de `backend/.env` : `PORT`, `HOST`, `GROQ_API_KEY`, `GROQ_WHISPER_MODEL`
-(`whisper-large-v3-turbo` par défaut), `GROQ_TIMEOUT_MS`, `DATABASE_PATH`
+(`whisper-large-v3-turbo` par défaut), `GROQ_LLM_MODEL`
+(`openai/gpt-oss-120b` par défaut ; les anciens IDs Llama retirés par Groq sont
+automatiquement remplacés), `GROQ_TIMEOUT_MS`, `DATABASE_PATH`
 (`./data/app.db`), `MAX_AUDIO_MB` (24). Le fichier modèle est `backend/.env.example` ;
 ne jamais committer `.env`.
 
@@ -295,16 +312,22 @@ Endpoints implémentés :
 | Méthode | Endpoint | Entrée | Sortie |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | `{ ok, database }` |
-| `GET` | `/api/providers/status` | — | Statut Groq (clé configurée ou non), traduction/assistant non branchés |
+| `GET` | `/api/providers/status` | — | Statut Groq Whisper et Groq LLM |
 | `POST` | `/api/transcribe` | Corps brut `audio/*` + query `sessionId`, `title`, `sourceUrl`, `startedAt`, `endedAt`, `language` | `{ sessionId, text, language, segments }` + persistance SQLite |
+| `POST` | `/api/translate` | JSON `{ sessionId, targetLanguage }` | Transcription traduite + mise à jour SQLite |
 | `GET` | `/api/transcripts/:sessionId` | — | Transcription et segments persistés, ou 404 |
 
 Fonctionnement P0.5a : l'extension concatène les blobs WebM de la session, vérifie la
 limite de 24 Mo, envoie le corps brut au backend, Groq renvoie `text` + `segments` avec
 horodatages, puis le backend écrit dans SQLite (`sessions`, `transcripts`,
-`transcript_segments`) et l'extension écrit dans IndexedDB (`transcripts`). L'audio local
-n'est **pas** supprimé automatiquement : un bouton « Supprimer l'audio local » est proposé
-après vérification.
+`transcript_segments`) et l'extension écrit dans IndexedDB (`transcripts`).
+
+Fonctionnement P0.5a.1 : la page affiche l'original seul. Le CTA « Traduire en français »
+appelle `POST /api/translate` uniquement au clic ; Groq LLM traduit par lots de 12
+segments, le backend met à jour `transcript_segments.translation`, puis l'extension
+sauvegarde la version bilingue. Après transcription et sauvegarde réussies, l'audio local
+est supprimé automatiquement, sauf si l'option « Conserver l'audio après la
+transcription » est cochée ; le bouton de suppression manuelle reste un secours.
 
 Sécurité : clé uniquement côté backend, aucune clé dans l'extension ; CORS local pour le
 MVP ; `host_permissions` limitées à `http://127.0.0.1:3001/*` et
@@ -313,8 +336,8 @@ erreurs (backend arrêté, clé absente, quota Groq, audio trop gros) sont affic
 page avec possibilité de réessayer.
 
 Limites P0.5a : traitement **batch** après l'arrêt, pas encore de progression par segment
-(P0.5b) ; traduction réelle non branchée (`/api/providers/status` renvoie
-`translation.configured = false`) ; pas de détection de silence.
+(P0.5b) ; pas de détection de silence ; téléchargement `.webm` avant suppression non
+implémenté.
 
 ---
 
@@ -378,17 +401,17 @@ ressources.
 ## 5. Cycle de vie des données (Data Lifecycle)
 
 **Conservation par défaut :** les segments audio restent dans IndexedDB **jusqu'à ce que
-la transcription soit terminée et validée par l'utilisateur**.
+la transcription et la sauvegarde du texte soient réussies**.
 
-**Après transcription (P0.5a) :** les segments audio sont **conservés** dans IndexedDB
-jusqu'à ce que l'utilisateur clique sur « Supprimer l'audio local », après vérification du
-texte. Seul le texte reste alors conservé (transcription originale ; traduction à venir).
-La suppression automatique et l'option de téléchargement préalable de l'audio `.webm`
-restent à implémenter.
+**Après transcription (P0.5a.1) :** les segments audio sont **supprimés automatiquement**
+après transcription et sauvegarde réussies. Seul le texte reste conservé (transcription
+originale, puis traduction si l'utilisateur la demande). Si la transcription ou la
+sauvegarde échoue, l'audio est conservé pour « Réessayer ».
 
-**Option utilisateur :** un réglage dans les paramètres permet de **télécharger l'audio
-original** (`.webm`) sur le disque avant sa suppression. Cela respecte la promesse
-« pas de perte de données ».
+**Option utilisateur :** la case « Conserver l'audio après la transcription » (désactivée
+par défaut) permet de garder l'audio pour la réécoute ou une nouvelle transcription. Le
+bouton « Supprimer l'audio local » reste disponible comme secours. Le téléchargement
+préalable de l'audio `.webm` reste à implémenter.
 
 **Confidentialité :** les données restent **locales** tant que le backend n'est pas
 validé et déployé (RGPD). Aucun envoi à un service tiers sans action et information
@@ -397,9 +420,10 @@ explicites de l'utilisateur.
 États d'une session :
 
 ```text
-enregistrement → segments sauvegardés → traitement (transcription/traduction)
-→ transcrit → validé par l'utilisateur → audio supprimé manuellement (P0.5a)
-→ session archivée → suppression manuelle possible à tout moment
+enregistrement → segments sauvegardés → transcription batch → sauvegarde du texte
+→ audio supprimé automatiquement (sauf option « Conserver l'audio »)
+→ traduction à la demande (CTA) → session archivée
+→ suppression manuelle possible à tout moment
 ```
 
 La suppression doit couvrir les blobs **et** les métadonnées associées.
@@ -413,11 +437,12 @@ Implémenté dans `backend/` (voir §2.7) :
 | Méthode | Endpoint | Entrée | Sortie |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | État du serveur et de SQLite |
-| `GET` | `/api/providers/status` | — | `transcription` configurée ou non ; traduction/assistant non branchés |
+| `GET` | `/api/providers/status` | — | `transcription` et `translation` configurées ou non |
 | `POST` | `/api/transcribe` | Audio complet de la session (corps brut) + métadonnées query | Texte, langue détectée, segments horodatés ; persistance SQLite |
+| `POST` | `/api/translate` | `{ sessionId, targetLanguage }` | Segments traduits, SQLite mis à jour |
 | `GET` | `/api/transcripts/:sessionId` | — | Transcription persistée et segments |
 
-Prévu ensuite : `POST /api/translate`, `POST /api/chat`, puis la progressivité P0.5b.
+Prévu ensuite : `POST /api/chat`, puis la progressivité P0.5b.
 
 Règles :
 
@@ -459,9 +484,10 @@ cours »** (transcription et traduction) avant l'affichage du résultat final :
 
 - P0.5a : spinner « Transcription en cours… », nom de la session, consigne de garder
   l'onglet ouvert ; erreur explicite et bouton « Réessayer » ; aucun faux succès.
+- P0.5a.1 : CTA « Traduire en français » avec état « Traduction en cours… », erreur
+  lisible et nouvelle tentative ; aucune traduction automatique.
 - P0.5b : progression (% ou segments traités / total) et états par segment (en attente,
   en cours, terminé, échec). Non implémenté pour l'instant.
-- La traduction réelle n'est pas encore branchée ; l'invitation LLM reste affichée.
 
 ---
 
@@ -494,12 +520,14 @@ branchés ; le content script reste un template. L'écran est fidèle à la maqu
 - **Backend local** : transcription réelle branchée sur Groq via `backend/` ; limite de
   **24 Mo par session** en batch. Au-delà, message explicite et découpe progressive à faire
   en P0.5b. Le backend doit être démarré (`cd backend; npm run dev`) avant de cliquer sur
-  « Transcrire ». Test Groq réel encore à effectuer.
-- **Traduction réelle non branchée** : la page affiche l'invitation LLM ; le statut
-  `/api/providers/status` renvoie `translation.configured = false`. P0.5b/P0.6.
-- **Audio local conservé** : P0.5a ne supprime pas automatiquement l'audio après
-  transcription ; l'utilisateur clique sur « Supprimer l'audio local » après vérification.
-  L'option de téléchargement `.webm` et l'automatisation restent à faire.
+  « Transcrire ». Test Groq réel validé le 09/12/2026.
+- **Traduction à la demande** : route `/api/translate` branchée sur Groq LLM
+  (`GROQ_LLM_MODEL`) ; elle n'est appelée qu'au clic. Test backend avec faux serveur Groq
+  OK ; validation réelle dans Chrome encore à faire.
+- **Audio local** : supprimé automatiquement après transcription et sauvegarde réussies ;
+  l'option « Conserver l'audio après la transcription » (désactivée par défaut) permet de
+  le garder. Le bouton de suppression manuelle reste un secours. Le téléchargement `.webm`
+  reste à faire.
 - **Backend local uniquement** : pas d'authentification, CORS local, `node:sqlite`
   (Node >= 22.5, API expérimentale) ; la migration PostgreSQL et le déploiement sécurisé
   restent à prévoir.
@@ -531,6 +559,27 @@ branchés ; le content script reste un template. L'écran est fidèle à la maqu
 
 ## 11. Journal des mises à jour
 
+- **09/12/2026 — Correctif modèle Groq et statut audio vérifiable.** Groq a retiré
+  `llama-3.3-70b-versatile` et `llama-3.1-8b-instant` pour les offres Free/Developer
+  (16/08/2026). Le modèle par défaut passe à `openai/gpt-oss-120b` ; les anciens IDs
+  encore présents dans `backend/.env` sont remplacés automatiquement. Une erreur 404
+  affiche désormais un message actionnable sur `GROQ_LLM_MODEL`. La page indique en clair
+  « Audio local : supprimé après transcription » ou « N segments conservés », avec mise à
+  jour après suppression manuelle. **Validation Chrome de la traduction avec le nouveau
+  modèle à refaire.**
+- **09/12/2026 — P0.5a.1 traduction à la demande, exports sans timings, audio auto.**
+  La page affiche d'abord l'original seul et propose un CTA « Traduire en français » dans
+  la colonne droite ; la traduction n'est générée qu'au clic. Backend
+  `POST /api/translate` : Groq LLM (`GROQ_LLM_MODEL`, défaut
+  `openai/gpt-oss-120b`), lots de 12 segments, réponse JSON, mise à jour de
+  `transcript_segments.translation` et `transcripts.target_language`. Menu d'export avec
+  choix **Original / Bilingue** ; copie, PDF, Word et TXT ne contiennent **aucun
+  horodatage**. Suppression automatique de l'audio après transcription et sauvegarde
+  réussies, avec option « Conserver l'audio après la transcription » désactivée par défaut.
+  Tests : backend build/typecheck OK ; `/api/translate` avec faux serveur Groq (2 segments,
+  SQLite mis à jour, 1 appel LLM) OK ; `toPlainText`/PDF/DOCX sans timings, traduction
+  optionnelle, blobs non vides OK ; `npm run build` extension OK. **Validation Chrome
+  réelle de la traduction encore à faire.**
 - **09/12/2026 — P0.5a backend Groq + SQLite et extension branchés.** Backend local
   `backend/` (Express 5, `node:sqlite`, Groq Whisper `whisper-large-v3-turbo`) :
   `/api/health`, `/api/providers/status`, `/api/transcribe` (corps audio brut, limite
@@ -632,8 +681,10 @@ Décisions validées (08/12/2026) :
 - **Persistance backend** : **SQLite** via `node:sqlite` (`DatabaseSync`), tables
   `sessions`, `transcripts`, `transcript_segments` ; base `backend/data/app.db`. Aligné sur
   le cahier (SQLite d'abord, migration PostgreSQL possible).
-- **P0.5a** : branché (backend + extension). Reste le **test réel Groq** sur une capture
-  courte, puis P0.5b (progressivité).
+- **P0.5a** : validée par un **test Groq réel** le 09/12/2026 (export PDF).
+- **P0.5a.1** : traduction à la demande, exports Original/Bilingue sans timings, audio
+  auto-supprimé avec option de conservation. Reste la validation Chrome réelle de la
+  traduction, puis P0.5b (progressivité).
 
 Critère de sortie P0.5 : Test 3 du cahier — voix anglaise transcrite, texte progressif,
 segments ni perdus ni dupliqués ; Test 9 — invitations claires et export lisible.
